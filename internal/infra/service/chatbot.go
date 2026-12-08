@@ -136,13 +136,13 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 		return s.RegisterUser(ctx, message.SenderJID, message.Text)
 
 	case predictionuc.ACTION_SUMMARY:
-		return s.GetSummaryReport(ctx, message.SenderJID, message.Text, user)
+		return s.GetSummaryReport(ctx, message.SenderJID, message.Text, user, group)
 
 	case predictionuc.ACTION_DETAIL:
-		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, true)
+		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, group, true)
 
 	case predictionuc.ACTION_DETAIL_PAGE:
-		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, false)
+		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, group, false)
 
 	case predictionuc.ACTION_AMEND:
 		return s.AmendTransaction(ctx, message.SenderJID, message.Text, user, group, message.StanzaID)
@@ -196,8 +196,8 @@ func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, group *domai
 	return s.handleErrorEvent(ctx, jid, err)
 }
 
-func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText string, user *domain.User) []render.Reply {
-	result, err := s.getSummaryReport.Execute(ctx, rawText, user)
+func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group) []render.Reply {
+	result, err := s.getSummaryReport.Execute(ctx, rawText, user, group)
 	if err == nil && result != nil {
 		topExpenseCategory, _ := result.ExpenseInfo.GetTopTransaction()
 		topIncomeCategory, _ := result.IncomeInfo.GetTopTransaction()
@@ -231,8 +231,8 @@ func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText stri
 	return s.handleErrorEvent(ctx, jid, err)
 }
 
-func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quotedText string, user *domain.User, isFirstPage bool) []render.Reply {
-	result, err := s.getDetailReport.Execute(ctx, rawText, quotedText, user, isFirstPage)
+func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quotedText string, user *domain.User, group *domain.Group, isFirstPage bool) []render.Reply {
+	result, err := s.getDetailReport.Execute(ctx, rawText, quotedText, user, group, isFirstPage)
 	if err == nil && result != nil {
 		reportDetailResponse := render.NewReportDetailResponseSuccess(
 			ctx,

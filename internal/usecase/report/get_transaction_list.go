@@ -91,6 +91,7 @@ func (uc *GetTransactionList) Execute(ctx context.Context, req TransactionListRe
 	transactions, totalCount, err := uc.transactionRepo.GetListByPeriod(
 		ctx,
 		user.ID,
+		nil, // personal scope: all of the user's transactions
 		req.Period.Start,
 		req.Period.End,
 		req.Type,

@@ -87,7 +87,7 @@ func (s *SummaryInfo) GetTopTransaction() (domain.Category, int64) {
 	return topCategory, totalTopCategory
 }
 
-func (uc *GetSummary) Execute(ctx context.Context, rawText string, user *domain.User) (*SummaryResult, error) {
+func (uc *GetSummary) Execute(ctx context.Context, rawText string, user *domain.User, group *domain.Group) (*SummaryResult, error) {
 	// validate user
 	isValidUser, userID := ValidateUser(ctx, user)
 	if !isValidUser {
@@ -117,6 +117,7 @@ func (uc *GetSummary) Execute(ctx context.Context, rawText string, user *domain.
 	trarnsactions, _, err := uc.transactionRepo.GetListByPeriod(
 		ctx,
 		userID,
+		groupIDOf(group),
 		transactionPeriod.Start,
 		transactionPeriod.End,
 		message.ReportMessage.Type,

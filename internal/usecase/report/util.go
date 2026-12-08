@@ -70,3 +70,13 @@ func generateTransactionPeriod(message *domain.ParsedReportMessage) *domain.Tran
 		End:   end,
 	}
 }
+
+// groupIDOf returns the group's ID to scope a report to, or nil for a
+// personal (non-group) chat.
+func groupIDOf(group *domain.Group) *int64 {
+	if group == nil || group.ID <= 0 {
+		return nil
+	}
+	id := group.ID
+	return &id
+}

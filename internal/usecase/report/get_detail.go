@@ -61,21 +61,22 @@ var (
 	firstNumberRegex                = regexp.MustCompile(`\d+`)
 )
 
-func (uc *GetDetail) Execute(ctx context.Context, rawText, quotedText string, user *domain.User, isFirstPage bool) (*DetailResult, error) {
+func (uc *GetDetail) Execute(ctx context.Context, rawText, quotedText string, user *domain.User, group *domain.Group, isFirstPage bool) (*DetailResult, error) {
 	// validate user
 	isValidUser, userID := ValidateUser(ctx, user)
 	if !isValidUser {
 		return nil, util.Wrap(constant.ErrInvalidUser, "invalid user")
 	}
 
+	groupID := groupIDOf(group)
 	if isFirstPage {
-		return uc.GetDetailFirstPage(ctx, rawText, userID)
+		return uc.GetDetailFirstPage(ctx, rawText, userID, groupID)
 	} else {
-		return uc.GetDetailSpecificPage(ctx, rawText, quotedText, userID)
+		return uc.GetDetailSpecificPage(ctx, rawText, quotedText, userID, groupID)
 	}
 }
 
-func (uc *GetDetail) GetDetailFirstPage(ctx context.Context, rawText string, userID int64) (*DetailResult, error) {
+func (uc *GetDetail) GetDetailFirstPage(ctx context.Context, rawText string, userID int64, groupID *int64) (*DetailResult, error) {
 	// parse message
 	message, err := uc.geminiClient.ParseReportDetailMessage(ctx, rawText)
 	if err != nil {
@@ -99,6 +100,7 @@ func (uc *GetDetail) GetDetailFirstPage(ctx context.Context, rawText string, use
 	trarnsactions, totalCount, err := uc.transactionRepo.GetListByPeriod(
 		ctx,
 		userID,
+		groupID,
 		transactionPeriod.Start,
 		transactionPeriod.End,
 		"", // all transaction types
@@ -117,7 +119,7 @@ func (uc *GetDetail) GetDetailFirstPage(ctx context.Context, rawText string, use
 	return detailed(trarnsactions, transactionPeriod, totalCount, 0), nil
 }
 
-func (uc *GetDetail) GetDetailSpecificPage(ctx context.Context, rawText, quotedText string, userID int64) (*DetailResult, error) {
+func (uc *GetDetail) GetDetailSpecificPage(ctx context.Context, rawText, quotedText string, userID int64, groupID *int64) (*DetailResult, error) {
 	// parsed quoted message
 	reportMessage := parsedQuotedText(rawText, quotedText)
 	if reportMessage == nil {
@@ -136,6 +138,7 @@ func (uc *GetDetail) GetDetailSpecificPage(ctx context.Context, rawText, quotedT
 	trarnsactions, totalCount, err := uc.transactionRepo.GetListByPeriod(
 		ctx,
 		userID,
+		groupID,
 		transactionPeriod.Start,
 		transactionPeriod.End,
 		"", // all transaction types

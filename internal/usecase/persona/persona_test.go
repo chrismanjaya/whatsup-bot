@@ -115,3 +115,14 @@ func TestVoice(t *testing.T) {
 		t.Fatalf("Frankie voice = %+v", voice)
 	}
 }
+
+// Every persona's "not understood" reply points to help, the way out for a confused user.
+func TestInvalidRequestPointsToHelp(t *testing.T) {
+	for _, persona := range All() {
+		for _, message := range persona.Errors[constant.ErrInvalidRequest.Code].Messages {
+			if !strings.Contains(message, "*help*") {
+				t.Errorf("persona %q invalid request message does not mention *help*: %q", persona.ID, message)
+			}
+		}
+	}
+}

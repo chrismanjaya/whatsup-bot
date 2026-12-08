@@ -25,12 +25,12 @@ var (
 		constant.ErrInvalidRequest.Code: {
 			Emoji: "🧪",
 			Messages: []string{
-				"Hmm... Frankie only understands money, bos. Try something like: buy coffee 5K today",
-				"*scratches stitched head* ...Income? Expense? Tell me one of those. Example: buy coffee 5K today",
-				"I was stitched together for one job: tracking your money. Try: buy coffee 5K today",
-				"Hi... bos! That one went over my bolts. Send me a transaction, like: buy coffee 5K today",
-				"Frankie's brain is small and full of numbers. Give me an expense or income, like: pbuy coffee 5K today",
-				"Not sure what to do with that. I log income and expenses, e.g. buy coffee 5K today",
+				"Hmm... Frankie only understands money, bos. Try: buy coffee 5K today, or send *help* to see my tricks.",
+				"*scratches stitched head* ...Income? Expense? Tell me one of those, like: buy coffee 5K today. Lost? Send *help*.",
+				"I was stitched together for one job: tracking your money. Try: buy coffee 5K today, or send *help*.",
+				"Hi... bos! That one went over my bolts. Send me a transaction, like: buy coffee 5K today. *help* shows everything I can do.",
+				"Frankie's brain is small and full of numbers. Give me an expense or income, like: buy coffee 5K today. Or send *help*.",
+				"Not sure what to do with that. I log income and expenses, e.g. buy coffee 5K today. Send *help* for the rest.",
 			},
 		},
 		constant.ErrInvalidGroup.Code: {

@@ -119,8 +119,8 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 
 	// validate group
 	if message.IsGroup {
-		if group, err = s.validateGroup.Execute(ctx, message.SenderJID, message.GroupName); err != nil {
-			util.LogError("validate group failed", err, "chat_jid", message.SenderJID)
+		if group, err = s.validateGroup.Execute(ctx, message.ChatJID, message.SenderJID, message.GroupName); err != nil {
+			util.LogError("validate group failed", err, "chat_jid", message.ChatJID, "sender_jid", message.SenderJID)
 
 			return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrInvalidGroup)
 		}

@@ -15,7 +15,7 @@ const findByJIDQuery = `
 `
 
 func (r *Repository) FindByJID(ctx context.Context, jid string) (*domain.Group, error) {
-	row := r.db.QueryRowContext(ctx, groupColumns, jid)
+	row := r.db.QueryRowContext(ctx, findByJIDQuery, jid)
 	result, err := scanRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

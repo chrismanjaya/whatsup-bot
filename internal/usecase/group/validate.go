@@ -19,13 +19,15 @@ func NewValidate(groupRepo GroupRepository, userRepo UserRepository) *Validate {
 	}
 }
 
-func (uc *Validate) Execute(ctx context.Context, jid string, groupName string) (*domain.Group, error) {
-	group, err := uc.getGroup(ctx, jid, groupName)
+// Execute finds or creates the group identified by groupJID and adds the
+// sender (memberJID) to it.
+func (uc *Validate) Execute(ctx context.Context, groupJID, memberJID, groupName string) (*domain.Group, error) {
+	group, err := uc.getGroup(ctx, groupJID, groupName)
 	if err != nil {
 		return nil, util.Wrap(err, "lookup group failed")
 	}
 
-	if err = uc.addMember(ctx, jid, group.ID); err != nil {
+	if err = uc.addMember(ctx, memberJID, group.ID); err != nil {
 		return nil, util.Wrap(err, "add member failed")
 	}
 

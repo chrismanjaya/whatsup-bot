@@ -134,6 +134,15 @@ var (
 				"No trace of that one in the lab, bos. It may have been deleted earlier.",
 			},
 		},
+		constant.ErrNotTransactionOwner.Code: {
+			Emoji: "✋",
+			Messages: []string{
+				"Hands off, bos! That transaction belongs to someone else. Only the one who recorded it can change or delete it.",
+				"*guards the big book* ...Frankie can't let you touch that entry. Ask the person who recorded it to change it.",
+				"Sorry, bos! That's not your transaction. Only its owner can edit or delete it.",
+				"Frankie only lets owners change their own entries. That one isn't yours, so ask the one who recorded it.",
+			},
+		},
 		constant.ErrUnclearTransactionDate.Code: {
 			Emoji: "😵‍💫",
 			Messages: []string{

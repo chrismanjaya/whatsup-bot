@@ -62,7 +62,7 @@ func (uc *Amend) Execute(ctx context.Context, rawText string, user *domain.User,
 	}
 
 	if replyTransaction.UserID != userID {
-		return nil, util.WrapStd(constant.ErrInvalidRequest, "user is not match", nil)
+		return nil, util.Wrap(constant.ErrNotTransactionOwner, "only the owner can change a transaction")
 	}
 
 	// parse message

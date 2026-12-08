@@ -20,6 +20,34 @@ func amendTarget() *domain.Transaction {
 	}
 }
 
+type fakeConfirmationRepo struct {
+	fakeTransactionRepo
+	byMessage map[string]*domain.Transaction
+}
+
+func (f *fakeConfirmationRepo) FindByMessage(ctx context.Context, messageID string) (*domain.Transaction, error) {
+	return f.byMessage[messageID], nil
+}
+
+func TestAmendIsConfirmation(t *testing.T) {
+	repo := &fakeConfirmationRepo{byMessage: map[string]*domain.Transaction{"bot-msg-1": amendTarget()}}
+	uc := NewAmend(repo)
+
+	for _, tt := range []struct {
+		messageID string
+		want      bool
+	}{
+		{messageID: "bot-msg-1", want: true},
+		{messageID: "friend-msg", want: false},
+		{messageID: "", want: false},
+	} {
+		got, err := uc.IsConfirmation(context.Background(), tt.messageID)
+		if err != nil || got != tt.want {
+			t.Fatalf("IsConfirmation(%q) = %v, %v; want %v", tt.messageID, got, err, tt.want)
+		}
+	}
+}
+
 func TestAmendUpdateKeepsUnsetFields(t *testing.T) {
 	repo := &fakeTransactionRepo{}
 

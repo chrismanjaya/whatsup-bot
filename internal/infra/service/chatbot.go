@@ -109,13 +109,7 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	)
 
 	// get action
-	action = predictionuc.PredictAction(
-		ctx,
-		message.Text,
-		message.QuotedText,
-		message.IsGroup,
-		message.IsReply,
-	)
+	action = s.predictAction(ctx, message)
 
 	// help works for everyone, registered or not, in any chat; the user is only read for the persona setting
 	if action == predictionuc.ACTION_HELP {
@@ -385,6 +379,27 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 	}
 
 	return render.RenderRecordAccepted(ack)
+}
+
+// predictAction routes a message. A reply to a transaction confirmation is recognised by the replied message's ID, whatever the quoted text says; everything else goes through the prediction rules.
+func (s *Chatbot) predictAction(ctx context.Context, message *IncomingMessage) predictionuc.Action {
+	if message.IsReply {
+		isConfirmation, err := s.amendTransaction.IsConfirmation(ctx, message.StanzaID)
+		if err != nil {
+			util.LogError("lookup replied message failed", err, "chat_jid", message.ChatJID)
+		}
+		if isConfirmation {
+			return predictionuc.ACTION_AMEND
+		}
+	}
+
+	return predictionuc.PredictAction(
+		ctx,
+		message.Text,
+		message.QuotedText,
+		message.IsGroup,
+		message.IsReply,
+	)
 }
 
 // ProcessRedirect answers a message the record parser found was not a record but a summary, list or help request. It first removes the pending reaction the message got when it was queued.

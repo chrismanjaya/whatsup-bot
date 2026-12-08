@@ -51,6 +51,20 @@ const (
 	AmendActionDelete AmendAction = 2
 )
 
+// IsConfirmation reports whether messageID is the bot's confirmation of a saved transaction, i.e. whether a reply to it is an amend.
+func (uc *Amend) IsConfirmation(ctx context.Context, messageID string) (bool, error) {
+	if messageID == "" {
+		return false, nil
+	}
+
+	transaction, err := uc.transactionRepo.FindByMessage(ctx, messageID)
+	if err != nil {
+		return false, util.WrapStd(constant.ErrInternal, "lookup reply transaction failed", err)
+	}
+
+	return transaction != nil, nil
+}
+
 // Target finds the transaction whose confirmation message (messageID) the user replied to, and checks the user owns it.
 func (uc *Amend) Target(ctx context.Context, user *domain.User, messageID string) (*domain.Transaction, error) {
 	isValidUser, userID := ValidateUser(user)

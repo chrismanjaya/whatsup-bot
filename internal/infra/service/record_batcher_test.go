@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeRecordBatch saves every input whose text does not start with "bad", unless err is set.
+// fakeRecordBatch saves every input whose text does not start with "bad" or "ask", unless err is set. "ask" lines are summary requests.
 type fakeRecordBatch struct {
 	calls [][]RecordInput
 	err   error
@@ -33,6 +33,10 @@ func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []RecordInput) ([]
 
 	results := make([]RecordOutcome, len(inputs))
 	for i, input := range inputs {
+		if strings.HasPrefix(input.Text, "ask") {
+			results[i] = RecordOutcome{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction"), Redirect: domain.IntentSummary}
+			continue
+		}
 		if strings.HasPrefix(input.Text, "bad") {
 			results[i] = RecordOutcome{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction")}
 			continue
@@ -333,5 +337,32 @@ func TestSplitRecordLines(t *testing.T) {
 				t.Fatalf("splitRecordLines(%q) = %q, want %q", tt.text, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRecordBatcherRedirectsOneLineRequests(t *testing.T) {
+	executor := &fakeRecordBatch{}
+	batcher := newTestBatcher(executor, 10)
+	var got deliveries
+
+	batcher.Enqueue(recordMessage(1, "m1", "ask berapa pengeluaran bulan ini"))
+	batcher.Enqueue(recordMessage(2, "m2", "kopi 25k\nask total minggu ini"))
+	batcher.flush(context.Background(), got.deliver)
+
+	if len(got) != 2 {
+		t.Fatalf("got %d deliveries, want 2", len(got))
+	}
+
+	// one-line request: redirected, no record replies
+	if got[0].Message.MessageID != "m1" || got[0].Redirect != domain.IntentSummary || len(got[0].Replies) != 0 {
+		t.Fatalf("delivery 0 = %+v, want m1 redirected to summary", got[0])
+	}
+
+	// inside a multi-line message the same line is just a failed record
+	if got[1].Message.MessageID != "m2" || got[1].Redirect != "" {
+		t.Fatalf("delivery 1 = %+v, want m2 answered as records", got[1])
+	}
+	if replies := got[1].Replies; len(replies) != 3 || replies[0].Reaction != render.ReactionFailed {
+		t.Fatalf("delivery 1 replies = %+v, want warning reaction and two line replies", replies)
 	}
 }

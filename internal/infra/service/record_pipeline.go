@@ -23,6 +23,7 @@ type (
 		Transaction *domain.Transaction
 		Quip        string
 		Err         error
+		Redirect    domain.MessageIntent // set when the line is not a record but asks for a summary, a list or help
 	}
 
 	recordInterpreter interface {
@@ -72,7 +73,7 @@ func (p *RecordPipeline) Execute(ctx context.Context, inputs []RecordInput) ([]R
 	for i, input := range inputs {
 		parse := parses[i]
 		if parse.Err != nil {
-			outcomes[i] = RecordOutcome{Err: parse.Err}
+			outcomes[i] = RecordOutcome{Err: parse.Err, Redirect: parse.Redirect}
 			continue
 		}
 

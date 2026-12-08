@@ -183,7 +183,12 @@ func (h *Handler) deliverRecord(ctx context.Context, delivery service.RecordDeli
 	}
 
 	h.queue.enqueue(chatJID.String(), func() {
-		h.sendReplies(ctx, target, delivery.Replies, false)
+		replies := delivery.Replies
+		if delivery.Redirect != "" {
+			// answered now, in the chat's order, rather than inside the batcher's flush
+			replies = h.chatbotService.ProcessRedirect(ctx, delivery)
+		}
+		h.sendReplies(ctx, target, replies, false)
 	})
 }
 
@@ -195,8 +200,8 @@ func (h *Handler) sendReplies(ctx context.Context, target replyTarget, replies [
 	)
 
 	for _, reply := range replies {
-		if reply.Reaction != "" {
-			h.react(ctx, target, reply.Reaction)
+		if reply.Reaction != "" || reply.RemoveReaction {
+			h.react(ctx, target, reply.Reaction) // an empty reaction removes the previous one
 			continue
 		}
 

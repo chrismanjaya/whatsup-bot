@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 	"whatsupbot/internal/constant"
+	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/render"
 	"whatsupbot/internal/util"
 )
@@ -23,10 +24,11 @@ type (
 		MaxBatchSize  int
 	}
 
-	// RecordDelivery is everything the delivery adapter needs to answer one finished record message.
+	// RecordDelivery is everything the delivery adapter needs to answer one finished record message. When Redirect is set, the message was not a record: Replies is empty and the adapter answers it through Chatbot.ProcessRedirect instead.
 	RecordDelivery struct {
-		Message RecordMessage
-		Replies []render.Reply
+		Message  RecordMessage
+		Replies  []render.Reply
+		Redirect domain.MessageIntent
 	}
 
 	recordBatchExecutor interface {
@@ -159,6 +161,13 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 
 	// assign results and deliver finished messages
 	for i, item := range batch {
+		// a one-line message that asks for something else (a summary, a list, help) is answered as that, not as a failed record
+		if len(item.entry.lines) == 1 && results[i].Redirect != "" {
+			item.entry.remaining--
+			deliver(ctx, RecordDelivery{Message: item.entry.message, Redirect: results[i].Redirect})
+			continue
+		}
+
 		item.entry.results[item.line] = b.toLineResult(item, results[i])
 		item.entry.remaining--
 		if item.entry.remaining == 0 {

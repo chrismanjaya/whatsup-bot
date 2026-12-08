@@ -19,6 +19,10 @@ type (
 		Text       string
 		ReceivedAt time.Time
 
+		// User and Group are the validated sender and group (nil outside groups), for answering a redirected message.
+		User  *domain.User
+		Group *domain.Group
+
 		// PersonaID and QuipVoice are the sender's persona when the message arrived (QuipVoice nil: no quip).
 		PersonaID string
 		QuipVoice *domain.QuipVoice

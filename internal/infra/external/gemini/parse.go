@@ -52,6 +52,7 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 				Type: genai.TypeObject,
 				Properties: map[string]*genai.Schema{
 					"index":       {Type: genai.TypeInteger},
+					"intent":      {Type: genai.TypeString, Enum: recordIntentEnum()},
 					"valid":       {Type: genai.TypeBoolean},
 					"type":        {Type: genai.TypeString, Enum: transactionTypeEnum()},
 					"amount":      {Type: genai.TypeInteger},
@@ -60,7 +61,7 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 					"date":        {Type: genai.TypeString},
 					"quip":        {Type: genai.TypeString},
 				},
-				Required: []string{"index", "valid", "type", "amount", "category", "description", "date"},
+				Required: []string{"index", "intent", "valid", "type", "amount", "category", "description", "date"},
 			},
 		},
 	}
@@ -89,9 +90,10 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 	messages := make([]*domain.ParsedMessage, 0, len(responses))
 	for _, response := range responses {
 		messages = append(messages, &domain.ParsedMessage{
-			Index: response.Index,
-			Valid: response.Valid,
-			Quip:  response.Quip,
+			Index:  response.Index,
+			Intent: domain.MessageIntent(response.Intent),
+			Valid:  response.Valid,
+			Quip:   response.Quip,
 			TransactionMessage: &domain.ParsedTransactionMessage{
 				Type:        response.Type,
 				Amount:      response.Amount,

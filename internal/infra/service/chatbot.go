@@ -369,6 +369,9 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 		Text:       message.Text,
 		ReceivedAt: message.ReceivedAt,
 
+		User:  user,
+		Group: group,
+
 		PersonaID: personaIDOf(user),
 		QuipVoice: personauc.Of(user).Voice(),
 	})
@@ -382,6 +385,27 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 	}
 
 	return render.RenderRecordAccepted(ack)
+}
+
+// ProcessRedirect answers a message the record parser found was not a record but a summary, list or help request. It first removes the pending reaction the message got when it was queued.
+func (s *Chatbot) ProcessRedirect(ctx context.Context, delivery RecordDelivery) []render.Reply {
+	message := delivery.Message
+	util.LogInfo("record message redirected", "intent", delivery.Redirect, "message_id", message.MessageID)
+
+	var replies []render.Reply
+	switch delivery.Redirect {
+	case domain.IntentSummary:
+		replies = s.GetSummaryReport(ctx, message.SenderJID, message.Text, message.User, message.Group)
+	case domain.IntentList:
+		replies = s.GetDetailReport(ctx, message.SenderJID, message.Text, "", message.User, message.Group, true)
+	case domain.IntentHelp:
+		p := personauc.Of(message.User)
+		replies = render.RenderHelp(p.HelpIntro, p.Name, message.Group != nil)
+	default:
+		replies = s.handleErrorEvent(ctx, message.SenderJID, message.User, constant.ErrInvalidRequest)
+	}
+
+	return append([]render.Reply{{RemoveReaction: true}}, replies...)
 }
 
 // RunRecordBatcher flushes queued record messages until ctx is done, handing each finished message to deliver.

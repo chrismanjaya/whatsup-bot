@@ -19,11 +19,12 @@ type (
 		QuipVoice  *domain.QuipVoice // the sender's persona voice; nil: never a quip
 	}
 
-	// RecordParse is the outcome for the line at the same position: a Draft to save, or Err (a classified per-line failure).
+	// RecordParse is the outcome for the line at the same position: a Draft to save, or Err (a classified per-line failure). A line that is not a transaction but asks for a summary, a list or help also carries that Redirect.
 	RecordParse struct {
-		Draft *transactionuc.TransactionDraft
-		Quip  string
-		Err   error
+		Draft    *transactionuc.TransactionDraft
+		Quip     string
+		Err      error
+		Redirect domain.MessageIntent
 	}
 )
 
@@ -132,7 +133,10 @@ func toRecordParse(item parsedItem, needQuip bool) RecordParse {
 
 	message := item.message
 	if !message.Valid || message.TransactionMessage == nil {
-		return RecordParse{Err: util.Wrap(constant.ErrInvalidRequest, "message is not a financial transaction")}
+		return RecordParse{
+			Err:      util.Wrap(constant.ErrInvalidRequest, "message is not a financial transaction"),
+			Redirect: redirectOf(message.Intent),
+		}
 	}
 
 	draft, err := toDraft(message.TransactionMessage)
@@ -147,6 +151,16 @@ func toRecordParse(item parsedItem, needQuip bool) RecordParse {
 	}
 
 	return RecordParse{Draft: draft, Quip: quip}
+}
+
+// redirectOf keeps the intents another action can answer; a record or other intent has no redirect.
+func redirectOf(intent domain.MessageIntent) domain.MessageIntent {
+	switch intent {
+	case domain.IntentSummary, domain.IntentList, domain.IntentHelp:
+		return intent
+	default:
+		return ""
+	}
 }
 
 // toDraft converts the parser's strings into a typed draft. An unknown type fails the line; an unknown category becomes other.

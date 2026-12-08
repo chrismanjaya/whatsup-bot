@@ -247,3 +247,36 @@ func TestParseRecordsNoQuipWithoutVoice(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRecordsRedirectsRequests(t *testing.T) {
+	parser := &fakeParser{respond: func(items []domain.ParseBatchItem) ([]*domain.ParsedMessage, error) {
+		notTransaction := func(index int, intent domain.MessageIntent) *domain.ParsedMessage {
+			return &domain.ParsedMessage{Index: index, Intent: intent, Valid: false}
+		}
+		return []*domain.ParsedMessage{
+			notTransaction(1, domain.IntentSummary),
+			notTransaction(2, domain.IntentList),
+			notTransaction(3, domain.IntentHelp),
+			notTransaction(4, domain.IntentOther),
+			validParsed(5, "kopi"),
+		}, nil
+	}}
+
+	results, err := newTestInterpreter(parser).ParseRecords(context.Background(), linesFor(1, 1, 1, 1, 1))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []domain.MessageIntent{domain.IntentSummary, domain.IntentList, domain.IntentHelp, "", ""}
+	for i, result := range results {
+		if result.Redirect != want[i] {
+			t.Fatalf("result %d redirect = %q, want %q", i, result.Redirect, want[i])
+		}
+		if i < 4 && !errors.Is(result.Err, constant.ErrInvalidRequest) {
+			t.Fatalf("result %d err = %v, want ErrInvalidRequest", i, result.Err)
+		}
+	}
+	if results[4].Draft == nil {
+		t.Fatalf("record line should still parse: %+v", results[4])
+	}
+}

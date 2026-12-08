@@ -7,6 +7,7 @@ import (
 	"whatsupbot/internal/domain"
 	groupuc "whatsupbot/internal/usecase/group"
 	integrationuc "whatsupbot/internal/usecase/integration"
+	interpreteruc "whatsupbot/internal/usecase/interpreter"
 	personauc "whatsupbot/internal/usecase/persona"
 	predictionuc "whatsupbot/internal/usecase/prediction"
 	"whatsupbot/internal/usecase/render"
@@ -17,6 +18,9 @@ import (
 )
 
 type Chatbot struct {
+	// interpreter: message text -> typed usecase requests
+	interpreter *interpreteruc.Interpreter
+
 	// group usecase
 	validateGroup *groupuc.Validate
 
@@ -45,6 +49,7 @@ type Chatbot struct {
 }
 
 func NewChatbot(
+	interpreter *interpreteruc.Interpreter,
 	validateGroup *groupuc.Validate,
 	recordTransaction *transactionuc.Record,
 	amendTransaction *transactionuc.Amend,
@@ -59,6 +64,7 @@ func NewChatbot(
 	picker *personauc.Picker,
 ) *Chatbot {
 	return &Chatbot{
+		interpreter:       interpreter,
 		validateGroup:     validateGroup,
 		recordTransaction: recordTransaction,
 		amendTransaction:  amendTransaction,
@@ -155,7 +161,7 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, group, false)
 
 	case predictionuc.ACTION_AMEND:
-		return s.AmendTransaction(ctx, message.SenderJID, message.Text, user, group, message.StanzaID)
+		return s.AmendTransaction(ctx, message.SenderJID, message.Text, user, message.StanzaID)
 
 	case predictionuc.ACTION_RECORD:
 		return s.EnqueueRecordTransaction(ctx, message, user, group)
@@ -220,7 +226,17 @@ func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, user *domain
 }
 
 func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group) []render.Reply {
-	result, err := s.getSummaryReport.Execute(ctx, rawText, user, group)
+	query, err := s.interpreter.ParseSummary(ctx, rawText)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.getSummaryReport.Execute(ctx, reportuc.SummaryRequest{
+		User:   user,
+		Group:  group,
+		Period: query.Period,
+		Type:   query.Type,
+	})
 	if err == nil && result != nil {
 		topExpenseCategory, _ := result.ExpenseInfo.GetTopTransaction()
 		topIncomeCategory, _ := result.IncomeInfo.GetTopTransaction()
@@ -254,8 +270,27 @@ func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText stri
 	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
+// GetDetailReport lists transactions: a new request (isFirstPage) is read by the AI parser, a reply to a page by rules on the quoted page.
 func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quotedText string, user *domain.User, group *domain.Group, isFirstPage bool) []render.Reply {
-	result, err := s.getDetailReport.Execute(ctx, rawText, quotedText, user, group, isFirstPage)
+	var (
+		query *interpreteruc.PageQuery
+		err   error
+	)
+	if isFirstPage {
+		query, err = s.interpreter.ParseDetail(ctx, rawText)
+	} else {
+		query, err = s.interpreter.ParseDetailPage(rawText, quotedText)
+	}
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.getDetailReport.Execute(ctx, reportuc.DetailRequest{
+		User:   user,
+		Group:  group,
+		Period: query.Period,
+		Page:   query.Page,
+	})
 	if err == nil && result != nil {
 		reportDetailResponse := render.NewReportDetailResponseSuccess(
 			ctx,
@@ -272,8 +307,24 @@ func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quot
 	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
-func (s *Chatbot) AmendTransaction(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group, messageID string) []render.Reply {
-	result, err := s.amendTransaction.Execute(ctx, rawText, user, group, messageID)
+// AmendTransaction applies a reply to a transaction confirmation: find the replied transaction, read what the reply asks, then apply it.
+func (s *Chatbot) AmendTransaction(ctx context.Context, jid string, rawText string, user *domain.User, messageID string) []render.Reply {
+	target, err := s.amendTransaction.Target(ctx, user, messageID)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	action, change, err := s.interpreter.ParseAmend(ctx, rawText, target)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.amendTransaction.Execute(ctx, transactionuc.AmendRequest{
+		User:   user,
+		Target: target,
+		Action: action,
+		Change: change,
+	})
 	if err == nil && result != nil {
 		isDeleted := result.Outcome == transactionuc.AmendOutcomeDeleted
 

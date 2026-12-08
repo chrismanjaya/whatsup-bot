@@ -9,7 +9,6 @@ import (
 	"time"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/usecase/render"
-	transactionuc "whatsupbot/internal/usecase/transaction"
 	"whatsupbot/internal/util"
 )
 
@@ -31,7 +30,7 @@ type (
 	}
 
 	recordBatchExecutor interface {
-		Execute(ctx context.Context, inputs []transactionuc.RecordBatchInput) ([]transactionuc.RecordBatchResult, error)
+		Execute(ctx context.Context, inputs []RecordInput) ([]RecordOutcome, error)
 	}
 
 	errorMessagePicker interface {
@@ -126,9 +125,9 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 	}
 
 	// build inputs; position i maps back to batch[i] (user, message, line)
-	inputs := make([]transactionuc.RecordBatchInput, 0, len(batch))
+	inputs := make([]RecordInput, 0, len(batch))
 	for _, item := range batch {
-		inputs = append(inputs, transactionuc.RecordBatchInput{
+		inputs = append(inputs, RecordInput{
 			UserID:     item.entry.message.UserID,
 			GroupID:    item.entry.message.GroupID,
 			Text:       item.entry.lines[item.line],
@@ -152,9 +151,9 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 		}
 
 		util.LogError("record batch failed", err, "items", len(batch))
-		results = make([]transactionuc.RecordBatchResult, len(batch))
+		results = make([]RecordOutcome, len(batch))
 		for i := range results {
-			results[i] = transactionuc.RecordBatchResult{Err: err}
+			results[i] = RecordOutcome{Err: err}
 		}
 	}
 
@@ -171,7 +170,7 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 	}
 }
 
-func (b *RecordBatcher) toLineResult(item *recordItem, result transactionuc.RecordBatchResult) render.RecordLineResult {
+func (b *RecordBatcher) toLineResult(item *recordItem, result RecordOutcome) render.RecordLineResult {
 	line := render.RecordLineResult{
 		Text:        item.entry.lines[item.line],
 		Transaction: result.Transaction,

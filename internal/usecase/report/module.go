@@ -9,11 +9,10 @@ type Module struct {
 func NewModule(
 	transactionRepo TransactionRepository,
 	userRepo UserRepository,
-	geminiClient GeminiClient,
 ) *Module {
 	return &Module{
-		getDetail:          NewGetDetail(transactionRepo, userRepo, geminiClient),
-		getSummary:         NewGetSummary(transactionRepo, userRepo, geminiClient),
+		getDetail:          NewGetDetail(transactionRepo, userRepo),
+		getSummary:         NewGetSummary(transactionRepo, userRepo),
 		getTransactionList: NewGetTransactionList(transactionRepo, userRepo),
 	}
 }

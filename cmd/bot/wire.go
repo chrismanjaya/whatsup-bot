@@ -18,6 +18,7 @@ import (
 
 	groupusecase "whatsupbot/internal/usecase/group"
 	integrationusecase "whatsupbot/internal/usecase/integration"
+	interpreterusecase "whatsupbot/internal/usecase/interpreter"
 	personausecase "whatsupbot/internal/usecase/persona"
 	reportusecase "whatsupbot/internal/usecase/report"
 	transactionusecase "whatsupbot/internal/usecase/transaction"
@@ -67,7 +68,6 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 		groupRepo,
 		transactionRepo,
 		userRepo,
-		geminiClient,
 	)
 
 	groupModule := groupusecase.NewModule(
@@ -80,7 +80,6 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	reportModule := reportusecase.NewModule(
 		transactionRepo,
 		userRepo,
-		geminiClient,
 	)
 
 	integrationModule := integrationusecase.NewModule(
@@ -91,9 +90,17 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 
 	personaModule := personausecase.NewModule()
 
+	// the interpreter is the only user of the AI parser: usecases take typed requests
+	interpreter := interpreterusecase.New(geminiClient)
+
 	// setup service
+	recordPipeline := service.NewRecordPipeline(
+		interpreter,
+		transactionModule.RecordUsecase(),
+	)
+
 	recordBatcher := service.NewRecordBatcher(
-		transactionModule.RecordBatchUsecase(),
+		recordPipeline,
 		personaModule.GetPickerUsecase(),
 		service.RecordBatcherConfig{
 			FlushInterval: cfg.RecordBatchInterval,
@@ -102,6 +109,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	)
 
 	chatbotService := service.NewChatbot(
+		interpreter,
 		groupModule.ValidateUsecase(),
 		transactionModule.RecordUsecase(),
 		transactionModule.AmendUsecase(),

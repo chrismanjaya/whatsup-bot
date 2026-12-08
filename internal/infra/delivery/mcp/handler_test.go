@@ -41,7 +41,7 @@ func newTestServer(t *testing.T) (string, string) {
 
 	userRepo, transactionRepo, mcpTokenRepo := userrepo.NewRepo(db), transactionrepo.NewRepo(db), mcptokenrepo.NewRepo(db)
 	integrationModule := integrationuc.NewModule(mcpTokenRepo, userRepo, "")
-	reportModule := reportuc.NewModule(transactionRepo, userRepo, nil)
+	reportModule := reportuc.NewModule(transactionRepo, userRepo)
 
 	generated, err := integrationModule.GenerateMCPTokenUsecase().Execute(ctx, &domain.User{ID: 1}, false)
 	if err != nil {

@@ -10,24 +10,27 @@ import (
 type GetSummary struct {
 	transactionRepo TransactionRepository
 	userRepo        UserRepository
-
-	geminiClient GeminiClient
 }
 
 func NewGetSummary(
 	transactionRepo TransactionRepository,
 	userRepo UserRepository,
-
-	geminiClient GeminiClient,
 ) *GetSummary {
 	return &GetSummary{
 		transactionRepo: transactionRepo,
 		userRepo:        userRepo,
-		geminiClient:    geminiClient,
 	}
 }
 
 type (
+	// SummaryRequest asks for the totals of User's transactions in Period, scoped to Group in a group chat.
+	SummaryRequest struct {
+		User   *domain.User
+		Group  *domain.Group
+		Period domain.TransactionPeriod
+		Type   domain.TransactionType // empty means all transaction types
+	}
+
 	SummaryStatus int32
 
 	SummaryResult struct {
@@ -87,40 +90,27 @@ func (s *SummaryInfo) GetTopTransaction() (domain.Category, int64) {
 	return topCategory, totalTopCategory
 }
 
-func (uc *GetSummary) Execute(ctx context.Context, rawText string, user *domain.User, group *domain.Group) (*SummaryResult, error) {
+func (uc *GetSummary) Execute(ctx context.Context, req SummaryRequest) (*SummaryResult, error) {
 	// validate user
-	isValidUser, userID := ValidateUser(ctx, user)
+	isValidUser, userID := ValidateUser(ctx, req.User)
 	if !isValidUser {
 		return nil, util.Wrap(constant.ErrInvalidUser, "invalid user")
 	}
 
-	// parse message
-	message, err := uc.geminiClient.ParseReportSummaryMessage(ctx, rawText)
+	// validate transaction period
+	transactionPeriod, err := validatePeriod(req.Period)
 	if err != nil {
-		return nil, util.WrapStd(constant.ErrInternal, "parse message failed", err)
-	}
-
-	if !message.Valid || message.ReportMessage == nil {
-		return nil, util.Wrap(constant.ErrInvalidRequest, "message is not a contain report information")
-	}
-
-	// generate transaction period
-	transactionPeriod := generateTransactionPeriod(message.ReportMessage)
-	if transactionPeriod == nil {
-		return nil, util.Wrap(constant.ErrUnclearReportPeriod, "invalid transaction period")
-	}
-	if !ValidateTransactionRange(transactionPeriod) {
-		return nil, util.Wrap(constant.ErrInvalidReportPeriodRange, "invalid transaction range")
+		return nil, err
 	}
 
 	// get transaction
 	trarnsactions, _, err := uc.transactionRepo.GetListByPeriod(
 		ctx,
 		userID,
-		groupIDOf(group),
+		groupIDOf(req.Group),
 		transactionPeriod.Start,
 		transactionPeriod.End,
-		message.ReportMessage.Type,
+		req.Type,
 		defaultGetSummaryLimit,
 		defaultGetSummaryOffset,
 	)

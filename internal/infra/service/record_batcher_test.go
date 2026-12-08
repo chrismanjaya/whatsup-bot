@@ -11,7 +11,6 @@ import (
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/render"
-	transactionuc "whatsupbot/internal/usecase/transaction"
 	"whatsupbot/internal/util"
 )
 
@@ -22,23 +21,23 @@ func TestMain(m *testing.M) {
 
 // fakeRecordBatch saves every input whose text does not start with "bad", unless err is set.
 type fakeRecordBatch struct {
-	calls [][]transactionuc.RecordBatchInput
+	calls [][]RecordInput
 	err   error
 }
 
-func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []transactionuc.RecordBatchInput) ([]transactionuc.RecordBatchResult, error) {
+func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []RecordInput) ([]RecordOutcome, error) {
 	f.calls = append(f.calls, inputs)
 	if f.err != nil {
 		return nil, f.err
 	}
 
-	results := make([]transactionuc.RecordBatchResult, len(inputs))
+	results := make([]RecordOutcome, len(inputs))
 	for i, input := range inputs {
 		if strings.HasPrefix(input.Text, "bad") {
-			results[i] = transactionuc.RecordBatchResult{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction")}
+			results[i] = RecordOutcome{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction")}
 			continue
 		}
-		results[i] = transactionuc.RecordBatchResult{Transaction: &domain.Transaction{
+		results[i] = RecordOutcome{Transaction: &domain.Transaction{
 			ID:              int64(i + 1),
 			UserID:          input.UserID,
 			Description:     input.Text,
@@ -81,7 +80,7 @@ func recordMessage(userID int64, messageID, text string) RecordMessage {
 	}
 }
 
-func inputTexts(inputs []transactionuc.RecordBatchInput) []string {
+func inputTexts(inputs []RecordInput) []string {
 	texts := make([]string, 0, len(inputs))
 	for _, input := range inputs {
 		texts = append(texts, input.Text)

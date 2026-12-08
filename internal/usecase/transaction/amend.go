@@ -8,29 +8,30 @@ import (
 )
 
 type Amend struct {
-	groupRepo       GroupRepository
 	transactionRepo TransactionRepository
-	userRepo        UserRepository
-
-	geminiClient GeminiClient
 }
 
 func NewAmend(
-	groupRepo GroupRepository,
 	transactionRepo TransactionRepository,
-	userRepo UserRepository,
-	geminiClient GeminiClient,
 ) *Amend {
 	return &Amend{
-		groupRepo:       groupRepo,
 		transactionRepo: transactionRepo,
-		userRepo:        userRepo,
-		geminiClient:    geminiClient,
 	}
 }
 
 type (
 	AmendOutcome int32
+
+	// AmendAction is what the user's reply asks to do with the transaction.
+	AmendAction int32
+
+	// AmendRequest applies Action to Target, which must come from Target and belong to User. For an update, Change's zero fields keep the current values.
+	AmendRequest struct {
+		User   *domain.User
+		Target *domain.Transaction
+		Action AmendAction
+		Change TransactionDraft
+	}
 
 	AmendResult struct {
 		Outcome     AmendOutcome
@@ -44,45 +45,56 @@ const (
 	AmendOutcomeDeleted AmendOutcome = 2
 )
 
-func (uc *Amend) Execute(ctx context.Context, rawText string, user *domain.User, group *domain.Group, messageID string) (*AmendResult, error) {
-	// validate user
+const (
+	AmendActionNone   AmendAction = 0
+	AmendActionUpdate AmendAction = 1
+	AmendActionDelete AmendAction = 2
+)
+
+// Target finds the transaction whose confirmation message (messageID) the user replied to, and checks the user owns it.
+func (uc *Amend) Target(ctx context.Context, user *domain.User, messageID string) (*domain.Transaction, error) {
 	isValidUser, userID := ValidateUser(user)
 	if !isValidUser {
 		return nil, util.Wrap(constant.ErrInvalidUser, "invalid user")
 	}
 
-	// get and validate reply transacttion
-	replyTransaction, err := uc.transactionRepo.FindByMessage(ctx, messageID)
+	target, err := uc.transactionRepo.FindByMessage(ctx, messageID)
 	if err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "lookup reply transaction failed", err)
 	}
 
-	if replyTransaction == nil {
+	if target == nil {
 		return nil, util.WrapStd(constant.ErrTransactionNotFound, "lookup reply transaction not found", nil)
 	}
 
-	if replyTransaction.UserID != userID {
+	if target.UserID != userID {
 		return nil, util.Wrap(constant.ErrNotTransactionOwner, "only the owner can change a transaction")
 	}
 
-	// parse message
-	message, err := uc.geminiClient.ParseAmendMessage(ctx, rawText, replyTransaction)
-	if err != nil {
-		return nil, util.Wrap(err, "parse message failed")
+	return target, nil
+}
+
+func (uc *Amend) Execute(ctx context.Context, req AmendRequest) (*AmendResult, error) {
+	isValidUser, userID := ValidateUser(req.User)
+	if !isValidUser {
+		return nil, util.Wrap(constant.ErrInvalidUser, "invalid user")
 	}
 
-	if !message.Valid || message.TransactionMessage == nil {
-		return nil, util.Wrap(constant.ErrInvalidRequest, "message is not a financial transaction")
+	if req.Target == nil {
+		return nil, util.Wrap(constant.ErrTransactionNotFound, "no target transaction")
 	}
 
-	// amend action
-	switch message.TransactionMessage.Action {
-	case domain.TRANSACTION_ACTION_UPDATE:
-		return uc.UpdateTransaction(ctx, replyTransaction, message.TransactionMessage)
-	case domain.TRANSACTION_ACTION_DELETE:
-		return uc.DeleteTransaction(ctx, replyTransaction)
+	if req.Target.UserID != userID {
+		return nil, util.Wrap(constant.ErrNotTransactionOwner, "only the owner can change a transaction")
+	}
+
+	switch req.Action {
+	case AmendActionUpdate:
+		return uc.UpdateTransaction(ctx, req.Target, req.Change)
+	case AmendActionDelete:
+		return uc.DeleteTransaction(ctx, req.Target)
 	default:
-		return uc.UnknownTransaction(ctx, replyTransaction)
+		return uc.UnknownTransaction(ctx, req.Target)
 	}
 }
 
@@ -97,8 +109,8 @@ func (uc *Amend) DeleteTransaction(ctx context.Context, existing *domain.Transac
 	}, nil
 }
 
-func (uc *Amend) UpdateTransaction(ctx context.Context, existing *domain.Transaction, message *domain.ParsedTransactionMessage) (*AmendResult, error) {
-	updatedTransaction := constructUpdatedTransaction(existing, message)
+func (uc *Amend) UpdateTransaction(ctx context.Context, existing *domain.Transaction, change TransactionDraft) (*AmendResult, error) {
+	updatedTransaction := constructUpdatedTransaction(existing, change)
 	if err := uc.transactionRepo.Update(ctx, updatedTransaction); err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "update transaction failed", err)
 	}
@@ -109,49 +121,34 @@ func (uc *Amend) UpdateTransaction(ctx context.Context, existing *domain.Transac
 	}, nil
 }
 
-func constructUpdatedTransaction(existing *domain.Transaction, message *domain.ParsedTransactionMessage) *domain.Transaction {
-	// update transaction type
-	newTransactionType := existing.Type
-	if transactionType, err := domain.ParseTransactionType(message.Type); err == nil {
-		newTransactionType = transactionType
-	}
-
-	// update description
-	newDescription := existing.Description
-	if message.Description != "" {
-		newDescription = message.Description
-	}
-
-	// update amount
-	newAmount := existing.Amount
-	if message.Amount > 0 {
-		newAmount = message.Amount
-	}
-
-	// update category
-	newCategory := existing.Category
-	if message.Category != "" {
-		if category, err := domain.ParseCategory(message.Category); err == nil {
-			newCategory = category
-		}
-	}
-
-	// update transaction date
-	newTransactionDate := existing.TransactionDate
-	if message.Date != "" {
-		if transactionDate := ConvertTransactionDate(message.Date, message.DateLayout); transactionDate != nil {
-			newTransactionDate = *transactionDate
-		}
-	}
-
-	return &domain.Transaction{
+// constructUpdatedTransaction copies existing and applies every set (non-zero, valid) field of change.
+func constructUpdatedTransaction(existing *domain.Transaction, change TransactionDraft) *domain.Transaction {
+	updated := &domain.Transaction{
 		ID:              existing.ID,
-		Description:     newDescription,
-		Type:            newTransactionType,
-		Amount:          newAmount,
-		Category:        newCategory,
-		TransactionDate: newTransactionDate,
+		Description:     existing.Description,
+		Type:            existing.Type,
+		Amount:          existing.Amount,
+		Category:        existing.Category,
+		TransactionDate: existing.TransactionDate,
 	}
+
+	if change.Type.Valid() {
+		updated.Type = change.Type
+	}
+	if change.Description != "" {
+		updated.Description = change.Description
+	}
+	if change.Amount > 0 {
+		updated.Amount = change.Amount
+	}
+	if change.Category.Valid() {
+		updated.Category = change.Category
+	}
+	if change.Date != nil {
+		updated.TransactionDate = *change.Date
+	}
+
+	return updated
 }
 
 func (uc *Amend) UnknownTransaction(ctx context.Context, existing *domain.Transaction) (*AmendResult, error) {

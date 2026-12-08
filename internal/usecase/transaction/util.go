@@ -30,20 +30,6 @@ func ValidateGroup(group *domain.Group) (bool, int64) {
 	return true, group.ID
 }
 
-func ConvertTransactionDate(transactionDateStr, dateLayout string) *time.Time {
-	if transactionDateStr == "" {
-		return nil
-	}
-
-	transactionDate, err := time.ParseInLocation(dateLayout, transactionDateStr, util.Jakarta)
-	if err != nil {
-		util.LogWarn("invalid transaction date str", nil, "input", transactionDateStr, "layout", dateLayout)
-		return nil
-	}
-
-	return &transactionDate
-}
-
 // isAfterDay reports whether a falls on a later calendar day than b in Jakarta.
 func isAfterDay(a, b time.Time) bool {
 	ay, am, ad := a.In(util.Jakarta).Date()

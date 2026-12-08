@@ -2,7 +2,7 @@ package report
 
 import (
 	"context"
-	"time"
+	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
 )
@@ -19,20 +19,6 @@ func ValidateUser(ctx context.Context, user *domain.User) (bool, int64) {
 	return true, user.ID
 }
 
-func ConvertTransactionDate(transactionDateStr, dateLayout string) *time.Time {
-	if transactionDateStr == "" {
-		return nil
-	}
-
-	transactionDate, err := time.ParseInLocation(dateLayout, transactionDateStr, util.Jakarta)
-	if err != nil {
-		util.LogWarn("invalid transaction date str", nil, "input", transactionDateStr, "layout", dateLayout)
-		return nil
-	}
-
-	return &transactionDate
-}
-
 func ValidateTransactionRange(transactionPeriod *domain.TransactionPeriod) bool {
 	if transactionPeriod == nil {
 		return false
@@ -46,29 +32,17 @@ func ValidateTransactionRange(transactionPeriod *domain.TransactionPeriod) bool 
 	return true
 }
 
-func generateTransactionPeriod(message *domain.ParsedReportMessage) *domain.TransactionPeriod {
-	var (
-		startDate = ConvertTransactionDate(message.StartDate, message.DateLayout)
-		endDate   = ConvertTransactionDate(message.EndDate, message.DateLayout)
-	)
-
-	if endDate == nil || startDate == nil {
-		return nil
+// validatePeriod rejects a missing period and one longer than ValidateTransactionRange allows.
+func validatePeriod(period domain.TransactionPeriod) (*domain.TransactionPeriod, error) {
+	if period.Start.IsZero() || period.End.IsZero() || period.End.Before(period.Start) {
+		return nil, util.Wrap(constant.ErrUnclearReportPeriod, "invalid transaction period")
 	}
 
-	var start, end time.Time
-	if endDate.Before(*startDate) {
-		start = *endDate
-		end = *startDate
-	} else {
-		start = *startDate
-		end = *endDate
+	if !ValidateTransactionRange(&period) {
+		return nil, util.Wrap(constant.ErrInvalidReportPeriodRange, "invalid transaction range")
 	}
 
-	return &domain.TransactionPeriod{
-		Start: start,
-		End:   end,
-	}
+	return &period, nil
 }
 
 // groupIDOf returns the group's ID to scope a report to, or nil for a

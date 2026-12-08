@@ -47,6 +47,9 @@ const (
 	templateNameGimmick = "gimmick.tmpl"
 
 	templateNameMCPToken = "mcp_token.tmpl"
+
+	templateNameHelp        = "help.tmpl"
+	templateNamePersonaMenu = "persona_menu.tmpl"
 )
 
 type (
@@ -133,6 +136,20 @@ type (
 	// MCP token template data
 	TemplateDataMCPToken struct {
 		MCPURL string
+	}
+
+	// Help template data
+	TemplateDataHelp struct {
+		Intro       string
+		PersonaName string
+		IsGroup     bool
+	}
+
+	// Persona menu template data
+	TemplateDataPersonaMenu struct {
+		Options       []PersonaOption
+		UnknownChoice string
+		Example       string // an ID to show in "e.g. persona <id>"
 	}
 )
 

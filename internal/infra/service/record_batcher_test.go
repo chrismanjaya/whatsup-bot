@@ -53,7 +53,7 @@ func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []transactionuc.Re
 // fakePicker mimics persona.Picker: an emoji per error code, never the code itself.
 type fakePicker struct{}
 
-func (fakePicker) Pick(jid string, errCode *constant.ErrCode) string {
+func (fakePicker) Pick(jid string, errCode *constant.ErrCode, personaID string) string {
 	return map[int]string{400: "🧪 not money", 500: "🥱 lab broke"}[errCode.Code]
 }
 

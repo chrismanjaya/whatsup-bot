@@ -38,6 +38,8 @@ func (f *fakeTransactionRepo) Create(ctx context.Context, transaction *domain.Tr
 	return nil
 }
 
+var testVoice = &domain.QuipVoice{Key: "frankie", Description: "test voice"}
+
 var receivedAt = time.Date(2026, 10, 28, 9, 0, 0, 0, util.Jakarta)
 
 // validParsed echoes a valid expense for index, described by desc.
@@ -78,6 +80,7 @@ func inputsFor(userIDs ...int64) []RecordBatchInput {
 			UserID:     userID,
 			Text:       string(rune('a' + i)),
 			ReceivedAt: receivedAt,
+			QuipVoice:  testVoice,
 		})
 	}
 	return inputs
@@ -225,13 +228,13 @@ func TestRecordBatchQuipSelection(t *testing.T) {
 		askedPerUser := map[int64]int{}
 		quipsPerUser := map[int64]int{}
 		for i, item := range parser.received {
-			if item.NeedQuip {
+			if item.QuipVoice != nil {
 				askedPerUser[userIDs[i]]++
 			}
 			// the fake parser writes a quip for every item; only the asked one may survive
 			if results[i].Quip != "" {
 				quipsPerUser[userIDs[i]]++
-				if !item.NeedQuip {
+				if item.QuipVoice == nil {
 					t.Fatalf("item %d kept a quip it did not ask for", i)
 				}
 			}
@@ -241,6 +244,31 @@ func TestRecordBatchQuipSelection(t *testing.T) {
 			if askedPerUser[userID] != 1 || quipsPerUser[userID] != 1 {
 				t.Fatalf("user %d asked %d quips, got %d; want exactly 1", userID, askedPerUser[userID], quipsPerUser[userID])
 			}
+		}
+	}
+}
+
+func TestRecordBatchNoQuipWithoutVoice(t *testing.T) {
+	parser := &fakeBatchParser{respond: echoAll}
+	repo := &fakeTransactionRepo{}
+
+	// user 1's persona has no quips, user 2's has
+	inputs := inputsFor(1, 1, 2)
+	inputs[0].QuipVoice = nil
+	inputs[1].QuipVoice = nil
+
+	results, err := newTestRecordBatch(parser, repo).Execute(context.Background(), inputs)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for i, item := range parser.received {
+		wantQuip := i == 2
+		if (item.QuipVoice != nil) != wantQuip {
+			t.Fatalf("item %d QuipVoice = %+v, want quip %v", i, item.QuipVoice, wantQuip)
+		}
+		if (results[i].Quip != "") != wantQuip {
+			t.Fatalf("result %d quip = %q, want quip only for the user with a voice", i, results[i].Quip)
 		}
 	}
 }

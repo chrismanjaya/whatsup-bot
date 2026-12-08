@@ -35,7 +35,7 @@ type (
 	}
 
 	errorMessagePicker interface {
-		Pick(jid string, errCode *constant.ErrCode) string
+		Pick(jid string, errCode *constant.ErrCode, personaID string) string
 	}
 
 	// RecordBatcher queues record messages from every user and parses them together, one parser call per tick, to stay within the parser's rate limit.
@@ -133,6 +133,7 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 			GroupID:    item.entry.message.GroupID,
 			Text:       item.entry.lines[item.line],
 			ReceivedAt: item.entry.message.ReceivedAt,
+			QuipVoice:  item.entry.message.QuipVoice,
 		})
 	}
 
@@ -184,7 +185,7 @@ func (b *RecordBatcher) toLineResult(item *recordItem, result transactionuc.Reco
 			errCode = constant.ErrInternal
 		}
 		line.Transaction = nil
-		line.ErrorMessage = b.picker.Pick(item.entry.message.SenderJID, errCode)
+		line.ErrorMessage = b.picker.Pick(item.entry.message.SenderJID, errCode, item.entry.message.PersonaID)
 	}
 
 	return line

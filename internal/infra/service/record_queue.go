@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/render"
 )
 
@@ -17,6 +18,10 @@ type (
 		SenderJID  string
 		Text       string
 		ReceivedAt time.Time
+
+		// PersonaID and QuipVoice are the sender's persona when the message arrived (QuipVoice nil: no quip).
+		PersonaID string
+		QuipVoice *domain.QuipVoice
 	}
 
 	// recordEntry tracks a message whose lines may be parsed across several batches; it is delivered once remaining reaches 0.

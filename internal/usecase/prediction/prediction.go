@@ -2,6 +2,7 @@ package prediction
 
 import (
 	"context"
+	"strings"
 
 	"whatsupbot/internal/util"
 )
@@ -16,6 +17,8 @@ const (
 	ACTION_REGISTRATION = 6
 	ACTION_SPLIT        = 7
 	ACTION_MCP          = 8
+	ACTION_HELP         = 9
+	ACTION_PERSONA      = 10
 )
 
 type Action int32
@@ -27,6 +30,10 @@ var (
 	splitKeywords        []string = []string{"split"}
 	mcpKeywords          []string = []string{"mcp"}
 
+	// help and persona are commands: the whole message must match, so "beli menu 20k" is still a record
+	helpCommands   = []string{"help", "menu", "bantuan", "fitur", "?"}
+	personaCommand = "persona"
+
 	replyDetailKeyword []string = []string{"PAGE"}
 	replyAmendKeyword  []string = []string{"EXPENSE", "INCOME"}
 )
@@ -34,6 +41,10 @@ var (
 var (
 	MappingAction = func(ctx context.Context, rawMessage string, isGroup bool) Action {
 		switch {
+		case isHelpCommand(rawMessage):
+			return ACTION_HELP
+		case isPersonaCommand(rawMessage):
+			return ACTION_PERSONA
 		case util.ContainsAnyWord(rawMessage, registrationKeywords):
 			return ACTION_REGISTRATION
 		case util.ContainsAnyWord(rawMessage, mcpKeywords):
@@ -67,4 +78,38 @@ func PredictAction(ctx context.Context, rawMessage, quotedText string, isGroup, 
 	} else {
 		return MappingAction(ctx, rawMessage, isGroup)
 	}
+}
+
+// commandWords lowercases text and splits it on whitespace, dropping one leading "/" (e.g. "/help").
+func commandWords(text string) []string {
+	return strings.Fields(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "/"))
+}
+
+func isHelpCommand(text string) bool {
+	words := commandWords(text)
+	return len(words) == 1 && containsString(helpCommands, words[0])
+}
+
+// isPersonaCommand matches "persona" alone (show the menu) or followed by exactly one word (the choice). Which choices exist is up to the persona registry.
+func isPersonaCommand(text string) bool {
+	words := commandWords(text)
+	return (len(words) == 1 || len(words) == 2) && words[0] == personaCommand
+}
+
+// ParsePersonaCommand reads a message PredictAction classified as ACTION_PERSONA. hasChoice is false for a bare "persona", which asks for the menu.
+func ParsePersonaCommand(text string) (choice string, hasChoice bool) {
+	words := commandWords(text)
+	if len(words) != 2 {
+		return "", false
+	}
+	return words[1], true
+}
+
+func containsString(values []string, value string) bool {
+	for _, v := range values {
+		if v == value {
+			return true
+		}
+	}
+	return false
 }

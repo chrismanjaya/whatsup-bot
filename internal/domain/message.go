@@ -19,7 +19,13 @@ type ParseBatchItem struct {
 	Index      int
 	Text       string
 	ReceivedAt time.Time
-	NeedQuip   bool
+	QuipVoice  *QuipVoice // nil: no quip for this item
+}
+
+// QuipVoice is how a persona writes the short AI reaction after a record. Key names it in the parser request; Description is the persona's own writing rules.
+type QuipVoice struct {
+	Key         string
+	Description string
 }
 
 type (

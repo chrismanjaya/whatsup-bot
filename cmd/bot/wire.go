@@ -109,6 +109,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 		recordBatcher,
 		userModule.RegisterUsecase(),
 		userModule.ValidateUsecase(),
+		userModule.SetPersonaUsecase(),
 		reportModule.GetDetailUsecase(),
 		reportModule.GetSummarylUsecase(),
 		integrationModule.GenerateMCPTokenUsecase(),

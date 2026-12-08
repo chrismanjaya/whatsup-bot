@@ -40,6 +40,9 @@ type (
 		GroupID    *int64
 		Text       string
 		ReceivedAt time.Time
+
+		// QuipVoice is the user's persona voice for the quip; nil (a persona without quips) never gets one.
+		QuipVoice *domain.QuipVoice
 	}
 
 	// RecordBatchResult is the outcome for the input at the same position: either Transaction (saved) or Err (a classified per-item failure).
@@ -56,17 +59,19 @@ func (uc *RecordBatch) Execute(ctx context.Context, inputs []RecordBatchInput) (
 		return nil, nil
 	}
 
-	// build parse items, one quip per user
+	// build parse items, at most one quip per user, in that user's persona voice
 	quipPositions := uc.selectQuipPositions(inputs)
 	items := make([]domain.ParseBatchItem, 0, len(inputs))
 	for i, input := range inputs {
-		_, needQuip := quipPositions[i]
-		items = append(items, domain.ParseBatchItem{
+		item := domain.ParseBatchItem{
 			Index:      i + 1,
 			Text:       input.Text,
 			ReceivedAt: input.ReceivedAt,
-			NeedQuip:   needQuip,
-		})
+		}
+		if _, needQuip := quipPositions[i]; needQuip {
+			item.QuipVoice = input.QuipVoice
+		}
+		items = append(items, item)
 	}
 
 	// parse batch
@@ -88,10 +93,13 @@ func (uc *RecordBatch) Execute(ctx context.Context, inputs []RecordBatchInput) (
 	return results, nil
 }
 
-// selectQuipPositions picks one random input position per user; only those items ask the parser for a quip.
+// selectQuipPositions picks one random input position per user whose persona has a quip voice; only those items ask the parser for a quip.
 func (uc *RecordBatch) selectQuipPositions(inputs []RecordBatchInput) map[int]struct{} {
 	positionsByUser := make(map[int64][]int)
 	for i, input := range inputs {
+		if input.QuipVoice == nil {
+			continue
+		}
 		positionsByUser[input.UserID] = append(positionsByUser[input.UserID], i)
 	}
 

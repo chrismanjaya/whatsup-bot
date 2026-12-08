@@ -32,14 +32,23 @@ func NewSplit(
 type (
 	SplitResult struct {
 		MemberShares []MemberShare
-		Total        int64 // total amount
-		Share        int64 // total amount per member
+		Settlements  []Settlement // who pays whom, with the fewest transfers
+		Total        int64        // total amount
+		Share        int64        // total amount per member
 	}
 
 	MemberShare struct {
 		Name  string
 		Spent int64
-		Owes  int64
+		// Balance is Spent minus the member's fair share: negative means the
+		// member still has to pay, positive means they get money back.
+		Balance int64
+	}
+
+	Settlement struct {
+		From   string
+		To     string
+		Amount int64
 	}
 )
 
@@ -74,16 +83,15 @@ func (uc *Split) Execute(ctx context.Context, group *domain.Group) (*SplitResult
 }
 
 func doSplitTransaction(groupTransactions []*domain.Transaction, members []*domain.User) (*SplitResult, error) {
-	var (
-		totalExpenses int64 = 0
-		totalMember   int   = len(members)
-		totalShares   int64 = 0
+	memberExpenses := make(map[int64]int64, len(members))
+	isMember := make(map[int64]bool, len(members))
+	for _, member := range members {
+		isMember[member.ID] = true
+	}
 
-		memberExpenses = make(map[int64]int64, totalMember)
-	)
-
+	var totalExpenses int64
 	for _, transaction := range groupTransactions {
-		if transaction.Type != domain.Expense {
+		if transaction == nil || transaction.Type != domain.Expense || !isMember[transaction.UserID] {
 			continue
 		}
 
@@ -91,20 +99,45 @@ func doSplitTransaction(groupTransactions []*domain.Transaction, members []*doma
 		totalExpenses += transaction.Amount
 	}
 
-	totalShares = totalExpenses / int64(totalMember)
+	// fair share per member; the remainder of an uneven split is spread one
+	// rupiah at a time so balances always sum to exactly zero
+	var (
+		totalMember = int64(len(members))
+		share       = totalExpenses / totalMember
+		remainder   = totalExpenses % totalMember
+	)
 
-	var memberShares []MemberShare
-	for _, member := range members {
+	memberShares := make([]MemberShare, 0, len(members))
+	balances := make([]int64, 0, len(members))
+	for i, member := range members {
+		fairShare := share
+		if int64(i) < remainder {
+			fairShare++
+		}
+
+		balance := memberExpenses[member.ID] - fairShare
+		balances = append(balances, balance)
 		memberShares = append(memberShares, MemberShare{
-			Name:  member.Name,
-			Spent: memberExpenses[member.ID],
-			Owes:  memberExpenses[member.ID] - totalShares,
+			Name:    member.Name,
+			Spent:   memberExpenses[member.ID],
+			Balance: balance,
+		})
+	}
+
+	transfers := settle(balances)
+	settlements := make([]Settlement, 0, len(transfers))
+	for _, t := range transfers {
+		settlements = append(settlements, Settlement{
+			From:   members[t.from].Name,
+			To:     members[t.to].Name,
+			Amount: t.amount,
 		})
 	}
 
 	return &SplitResult{
 		MemberShares: memberShares,
+		Settlements:  settlements,
 		Total:        totalExpenses,
-		Share:        totalShares,
+		Share:        share,
 	}, nil
 }

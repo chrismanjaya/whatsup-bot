@@ -30,9 +30,10 @@ var transactionTypeMapping = map[domain.TransactionType]string{
 const (
 	templateNameRegistration = "registration.tmpl"
 
-	templateNameSplitTransaction  = "split_transaction.tmpl"
-	templateNameSplitMemberShares = "split_member_shares.tmpl"
-	templateNameSplitMemberOwes   = "split_member_owes.tmpl"
+	templateNameSplitTransaction   = "split_transaction.tmpl"
+	templateNameSplitMemberShares  = "split_member_shares.tmpl"
+	templateNameSplitMemberBalance = "split_member_balance.tmpl"
+	templateNameSplitSettlement    = "split_settlement.tmpl"
 
 	templateNameTransaction = "transaction.tmpl"
 
@@ -57,7 +58,8 @@ type (
 	// Split transaction template data
 	TemplateDataSplitTransaction struct {
 		MemberShares         string
-		MemberOwes           string
+		MemberBalances       string
+		Settlements          string // empty when everyone is settled up
 		TotalAmountFormatted string
 		ShareAmountFormatted string
 	}
@@ -67,8 +69,15 @@ type (
 		AmountFormatted string
 	}
 
-	TemplateDataSplitMemberOwes struct {
+	TemplateDataSplitMemberBalance struct {
 		MemberName      string
+		Status          string // "pay", "receive" or "settled"
+		AmountFormatted string
+	}
+
+	TemplateDataSplitSettlement struct {
+		From            string
+		To              string
 		AmountFormatted string
 	}
 

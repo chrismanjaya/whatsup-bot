@@ -1,0 +1,1 @@
+{{if eq .Status "pay"}}* {{.MemberName}} has to pay *{{.AmountFormatted}}*{{else if eq .Status "receive"}}* {{.MemberName}} gets back *{{.AmountFormatted}}*{{else}}* {{.MemberName}} is settled up{{end}}

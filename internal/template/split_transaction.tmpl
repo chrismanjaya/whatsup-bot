@@ -1,7 +1,11 @@
 *This month's expenses*
 {{.MemberShares}}
 
-Total: *{{.TotalAmountFormatted}}* 
+Total: *{{.TotalAmountFormatted}}*
 _({{.ShareAmountFormatted}} each for equal split)_
 
-{{.MemberOwes}}
+*Balance*
+{{.MemberBalances}}
+
+*Who pays whom*
+{{if .Settlements}}{{.Settlements}}{{else}}_Everyone is settled up_ ✅{{end}}

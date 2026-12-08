@@ -180,13 +180,23 @@ func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, group *domai
 			memberShares = append(memberShares, render.NewMemberShare(
 				memberShare.Name,
 				memberShare.Spent,
-				memberShare.Owes,
+				memberShare.Balance,
+			))
+		}
+
+		var settlements []render.Settlement
+		for _, settlement := range result.Settlements {
+			settlements = append(settlements, render.NewSettlement(
+				settlement.From,
+				settlement.To,
+				settlement.Amount,
 			))
 		}
 
 		splitResponse := render.NewSplitResponseSuccess(
 			ctx,
 			memberShares,
+			settlements,
 			result.Total,
 			result.Share,
 		)

@@ -37,8 +37,3 @@ type (
 		GetListMember(ctx context.Context, groupID int64) ([]*domain.User, error)
 	}
 )
-
-type GeminiClient interface {
-	ParseRecordBatch(ctx context.Context, items []domain.ParseBatchItem) ([]*domain.ParsedMessage, error)
-	ParseAmendMessage(ctx context.Context, rawMessage string, transaction *domain.Transaction) (*domain.ParsedMessage, error)
-}

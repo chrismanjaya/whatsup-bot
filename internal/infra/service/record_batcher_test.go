@@ -11,7 +11,6 @@ import (
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/render"
-	transactionuc "whatsupbot/internal/usecase/transaction"
 	"whatsupbot/internal/util"
 )
 
@@ -20,25 +19,29 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeRecordBatch saves every input whose text does not start with "bad", unless err is set.
+// fakeRecordBatch saves every input whose text does not start with "bad" or "ask", unless err is set. "ask" lines are summary requests.
 type fakeRecordBatch struct {
-	calls [][]transactionuc.RecordBatchInput
+	calls [][]RecordInput
 	err   error
 }
 
-func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []transactionuc.RecordBatchInput) ([]transactionuc.RecordBatchResult, error) {
+func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []RecordInput) ([]RecordOutcome, error) {
 	f.calls = append(f.calls, inputs)
 	if f.err != nil {
 		return nil, f.err
 	}
 
-	results := make([]transactionuc.RecordBatchResult, len(inputs))
+	results := make([]RecordOutcome, len(inputs))
 	for i, input := range inputs {
-		if strings.HasPrefix(input.Text, "bad") {
-			results[i] = transactionuc.RecordBatchResult{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction")}
+		if strings.HasPrefix(input.Text, "ask") {
+			results[i] = RecordOutcome{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction"), Redirect: domain.IntentSummary}
 			continue
 		}
-		results[i] = transactionuc.RecordBatchResult{Transaction: &domain.Transaction{
+		if strings.HasPrefix(input.Text, "bad") {
+			results[i] = RecordOutcome{Err: util.Wrap(constant.ErrInvalidRequest, "not a transaction")}
+			continue
+		}
+		results[i] = RecordOutcome{Transaction: &domain.Transaction{
 			ID:              int64(i + 1),
 			UserID:          input.UserID,
 			Description:     input.Text,
@@ -53,7 +56,7 @@ func (f *fakeRecordBatch) Execute(ctx context.Context, inputs []transactionuc.Re
 // fakePicker mimics persona.Picker: an emoji per error code, never the code itself.
 type fakePicker struct{}
 
-func (fakePicker) Pick(jid string, errCode *constant.ErrCode) string {
+func (fakePicker) Pick(jid string, errCode *constant.ErrCode, personaID string) string {
 	return map[int]string{400: "🧪 not money", 500: "🥱 lab broke"}[errCode.Code]
 }
 
@@ -81,7 +84,7 @@ func recordMessage(userID int64, messageID, text string) RecordMessage {
 	}
 }
 
-func inputTexts(inputs []transactionuc.RecordBatchInput) []string {
+func inputTexts(inputs []RecordInput) []string {
 	texts := make([]string, 0, len(inputs))
 	for _, input := range inputs {
 		texts = append(texts, input.Text)
@@ -334,5 +337,32 @@ func TestSplitRecordLines(t *testing.T) {
 				t.Fatalf("splitRecordLines(%q) = %q, want %q", tt.text, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRecordBatcherRedirectsOneLineRequests(t *testing.T) {
+	executor := &fakeRecordBatch{}
+	batcher := newTestBatcher(executor, 10)
+	var got deliveries
+
+	batcher.Enqueue(recordMessage(1, "m1", "ask berapa pengeluaran bulan ini"))
+	batcher.Enqueue(recordMessage(2, "m2", "kopi 25k\nask total minggu ini"))
+	batcher.flush(context.Background(), got.deliver)
+
+	if len(got) != 2 {
+		t.Fatalf("got %d deliveries, want 2", len(got))
+	}
+
+	// one-line request: redirected, no record replies
+	if got[0].Message.MessageID != "m1" || got[0].Redirect != domain.IntentSummary || len(got[0].Replies) != 0 {
+		t.Fatalf("delivery 0 = %+v, want m1 redirected to summary", got[0])
+	}
+
+	// inside a multi-line message the same line is just a failed record
+	if got[1].Message.MessageID != "m2" || got[1].Redirect != "" {
+		t.Fatalf("delivery 1 = %+v, want m2 answered as records", got[1])
+	}
+	if replies := got[1].Replies; len(replies) != 3 || replies[0].Reaction != render.ReactionFailed {
+		t.Fatalf("delivery 1 replies = %+v, want warning reaction and two line replies", replies)
 	}
 }

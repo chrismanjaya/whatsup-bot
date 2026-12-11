@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 	"whatsupbot/internal/constant"
+	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/render"
-	transactionuc "whatsupbot/internal/usecase/transaction"
 	"whatsupbot/internal/util"
 )
 
@@ -24,18 +24,19 @@ type (
 		MaxBatchSize  int
 	}
 
-	// RecordDelivery is everything the delivery adapter needs to answer one finished record message.
+	// RecordDelivery is everything the delivery adapter needs to answer one finished record message. When Redirect is set, the message was not a record: Replies is empty and the adapter answers it through Chatbot.ProcessRedirect instead.
 	RecordDelivery struct {
-		Message RecordMessage
-		Replies []render.Reply
+		Message  RecordMessage
+		Replies  []render.Reply
+		Redirect domain.MessageIntent
 	}
 
 	recordBatchExecutor interface {
-		Execute(ctx context.Context, inputs []transactionuc.RecordBatchInput) ([]transactionuc.RecordBatchResult, error)
+		Execute(ctx context.Context, inputs []RecordInput) ([]RecordOutcome, error)
 	}
 
 	errorMessagePicker interface {
-		Pick(jid string, errCode *constant.ErrCode) string
+		Pick(jid string, errCode *constant.ErrCode, personaID string) string
 	}
 
 	// RecordBatcher queues record messages from every user and parses them together, one parser call per tick, to stay within the parser's rate limit.
@@ -126,13 +127,14 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 	}
 
 	// build inputs; position i maps back to batch[i] (user, message, line)
-	inputs := make([]transactionuc.RecordBatchInput, 0, len(batch))
+	inputs := make([]RecordInput, 0, len(batch))
 	for _, item := range batch {
-		inputs = append(inputs, transactionuc.RecordBatchInput{
+		inputs = append(inputs, RecordInput{
 			UserID:     item.entry.message.UserID,
 			GroupID:    item.entry.message.GroupID,
 			Text:       item.entry.lines[item.line],
 			ReceivedAt: item.entry.message.ReceivedAt,
+			QuipVoice:  item.entry.message.QuipVoice,
 		})
 	}
 
@@ -151,14 +153,21 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 		}
 
 		util.LogError("record batch failed", err, "items", len(batch))
-		results = make([]transactionuc.RecordBatchResult, len(batch))
+		results = make([]RecordOutcome, len(batch))
 		for i := range results {
-			results[i] = transactionuc.RecordBatchResult{Err: err}
+			results[i] = RecordOutcome{Err: err}
 		}
 	}
 
 	// assign results and deliver finished messages
 	for i, item := range batch {
+		// a one-line message that asks for something else (a summary, a list, help) is answered as that, not as a failed record
+		if len(item.entry.lines) == 1 && results[i].Redirect != "" {
+			item.entry.remaining--
+			deliver(ctx, RecordDelivery{Message: item.entry.message, Redirect: results[i].Redirect})
+			continue
+		}
+
 		item.entry.results[item.line] = b.toLineResult(item, results[i])
 		item.entry.remaining--
 		if item.entry.remaining == 0 {
@@ -170,7 +179,7 @@ func (b *RecordBatcher) flush(ctx context.Context, deliver func(context.Context,
 	}
 }
 
-func (b *RecordBatcher) toLineResult(item *recordItem, result transactionuc.RecordBatchResult) render.RecordLineResult {
+func (b *RecordBatcher) toLineResult(item *recordItem, result RecordOutcome) render.RecordLineResult {
 	line := render.RecordLineResult{
 		Text:        item.entry.lines[item.line],
 		Transaction: result.Transaction,
@@ -184,7 +193,7 @@ func (b *RecordBatcher) toLineResult(item *recordItem, result transactionuc.Reco
 			errCode = constant.ErrInternal
 		}
 		line.Transaction = nil
-		line.ErrorMessage = b.picker.Pick(item.entry.message.SenderJID, errCode)
+		line.ErrorMessage = b.picker.Pick(item.entry.message.SenderJID, errCode, item.entry.message.PersonaID)
 	}
 
 	return line

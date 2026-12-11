@@ -1,0 +1,9 @@
+{{if .UnknownChoice}}There's no persona called _{{.UnknownChoice}}_.
+
+{{end}}🎭 *Persona*
+Choose how I talk to you:
+{{range .Options}}
+{{.Number}}. *{{.Name}}*{{if .IsCurrent}} ✅ _current_{{end}}
+{{.Description}}
+{{end}}
+Send _persona <name>_ or _persona <number>_, e.g. _persona {{.Example}}_

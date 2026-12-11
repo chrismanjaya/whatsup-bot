@@ -2,23 +2,35 @@ package persona
 
 import "whatsupbot/internal/constant"
 
-type MessagePool struct {
-	Messages []string
-	Emoji    string
+// Frankie is the default persona: a friendly creature stitched together in a lab to guard the user's money.
+var Frankie = &Persona{
+	ID:          FrankieID,
+	Name:        "Frankie",
+	Description: "A cheerful creature stitched together in a lab, guarding your coins and calling you bos.",
+	Aliases:     []string{"on", "nyala", "aktif", "hidup", "frank", "franky"},
+
+	Errors:  frankieErrors,
+	Acks:    frankieAcks,
+	Deleted: frankieDeleted,
+
+	HelpIntro: "⚡ Frankie here, bos! Here's everything I can do:",
+	Selected:  "⚡ Frankie's back, bos! *bolts buzzing* ...ready to count your coins again.",
+
+	QuipVoice: `Written by Frankie: a friendly creature stitched together in a lab, whose job is tracking the user's money, and who calls the user "bos" (the one non-English word Frankie uses).`,
 }
 
 var (
-	ErrorMessagePools = map[int]MessagePool{
+	frankieErrors = map[int]MessagePool{
 		// common errors
 		constant.ErrInvalidRequest.Code: {
 			Emoji: "🧪",
 			Messages: []string{
-				"Hmm... Frankie only understands money, bos. Try something like: buy coffee 5K today",
-				"*scratches stitched head* ...Income? Expense? Tell me one of those. Example: buy coffee 5K today",
-				"I was stitched together for one job: tracking your money. Try: buy coffee 5K today",
-				"Hi... bos! That one went over my bolts. Send me a transaction, like: buy coffee 5K today",
-				"Frankie's brain is small and full of numbers. Give me an expense or income, like: pbuy coffee 5K today",
-				"Not sure what to do with that. I log income and expenses, e.g. buy coffee 5K today",
+				"Hmm... Frankie only understands money, bos. Try: buy coffee 5K today, or send *help* to see my tricks.",
+				"*scratches stitched head* ...Income? Expense? Tell me one of those, like: buy coffee 5K today. Lost? Send *help*.",
+				"I was stitched together for one job: tracking your money. Try: buy coffee 5K today, or send *help*.",
+				"Hi... bos! That one went over my bolts. Send me a transaction, like: buy coffee 5K today. *help* shows everything I can do.",
+				"Frankie's brain is small and full of numbers. Give me an expense or income, like: buy coffee 5K today. Or send *help*.",
+				"Not sure what to do with that. I log income and expenses, e.g. buy coffee 5K today. Send *help* for the rest.",
 			},
 		},
 		constant.ErrInvalidGroup.Code: {
@@ -207,8 +219,8 @@ var (
 	}
 )
 
-// AckMessages are Frankie's canned (no AI) acknowledgements sent while record messages wait for the next batch.
-var AckMessages = []string{
+// frankieAcks are Frankie's canned (no AI) acknowledgements sent while record messages wait for the next batch.
+var frankieAcks = []string{
 	"Got it, bos! Anything else?",
 	"*scribbles in the big book* ...noted. Anything else, bos?",
 	"Frankie's on it. Got more?",
@@ -216,8 +228,8 @@ var AckMessages = []string{
 	"Writing it down, bos. Send more if you have it.",
 }
 
-// DeletedMessages are Frankie's canned (no AI) replies once a transaction is deleted.
-var DeletedMessages = []string{
+// frankieDeleted are Frankie's canned (no AI) replies once a transaction is deleted.
+var frankieDeleted = []string{
 	"🗑️ Poof! Gone from the big book, bos.",
 	"🗑️ *rips out the page* ...deleted. Frankie never saw it.",
 	"🗑️ Done, bos. That one is erased from the ledger.",

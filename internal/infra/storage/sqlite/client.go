@@ -42,6 +42,12 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, util.Wrap(err, "init schema failed")
 	}
 
+	// migrate databases created before a column was added
+	if err := migrate(ctx, sqliteClient); err != nil {
+		sqliteClient.Close()
+		return nil, util.Wrap(err, "migrate schema failed")
+	}
+
 	return &Client{
 		sqliteClient: sqliteClient,
 		config:       cfg,

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
+	"whatsupbot/internal/usecase/persona"
 	"whatsupbot/internal/util"
 )
 
@@ -47,8 +48,9 @@ func constractUser(jid, rawText string) *domain.User {
 	}
 
 	return &domain.User{
-		JID:   jid,
-		Name:  parts[1],
-		Email: parts[2],
+		JID:     jid,
+		Name:    parts[1],
+		Email:   parts[2],
+		Persona: string(persona.DefaultID),
 	}
 }

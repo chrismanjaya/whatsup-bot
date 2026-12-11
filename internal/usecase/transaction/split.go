@@ -11,21 +11,17 @@ type Split struct {
 	groupRepo       GroupRepository
 	transactionRepo TransactionRepository
 	userRepo        UserRepository
-
-	geminiClient GeminiClient
 }
 
 func NewSplit(
 	groupRepo GroupRepository,
 	transactionRepo TransactionRepository,
 	userRepo UserRepository,
-	geminiClient GeminiClient,
 ) *Split {
 	return &Split{
 		groupRepo:       groupRepo,
 		transactionRepo: transactionRepo,
 		userRepo:        userRepo,
-		geminiClient:    geminiClient,
 	}
 }
 

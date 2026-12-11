@@ -7,6 +7,7 @@ import (
 	"whatsupbot/internal/domain"
 	groupuc "whatsupbot/internal/usecase/group"
 	integrationuc "whatsupbot/internal/usecase/integration"
+	interpreteruc "whatsupbot/internal/usecase/interpreter"
 	personauc "whatsupbot/internal/usecase/persona"
 	predictionuc "whatsupbot/internal/usecase/prediction"
 	"whatsupbot/internal/usecase/render"
@@ -17,6 +18,9 @@ import (
 )
 
 type Chatbot struct {
+	// interpreter: message text -> typed usecase requests
+	interpreter *interpreteruc.Interpreter
+
 	// group usecase
 	validateGroup *groupuc.Validate
 
@@ -31,6 +35,7 @@ type Chatbot struct {
 	// user usecase
 	registerUser *useruc.Register
 	validateUser *useruc.Validate
+	setPersona   *useruc.SetPersona
 
 	// report usecase
 	getDetailReport  *reportuc.GetDetail
@@ -44,6 +49,7 @@ type Chatbot struct {
 }
 
 func NewChatbot(
+	interpreter *interpreteruc.Interpreter,
 	validateGroup *groupuc.Validate,
 	recordTransaction *transactionuc.Record,
 	amendTransaction *transactionuc.Amend,
@@ -51,12 +57,14 @@ func NewChatbot(
 	recordBatcher *RecordBatcher,
 	registerUser *useruc.Register,
 	validateUser *useruc.Validate,
+	setPersona *useruc.SetPersona,
 	getDetailReport *reportuc.GetDetail,
 	getSummaryReport *reportuc.GetSummary,
 	generateMCPToken *integrationuc.GenerateMCPToken,
 	picker *personauc.Picker,
 ) *Chatbot {
 	return &Chatbot{
+		interpreter:       interpreter,
 		validateGroup:     validateGroup,
 		recordTransaction: recordTransaction,
 		amendTransaction:  amendTransaction,
@@ -64,6 +72,7 @@ func NewChatbot(
 		recordBatcher:     recordBatcher,
 		registerUser:      registerUser,
 		validateUser:      validateUser,
+		setPersona:        setPersona,
 		getDetailReport:   getDetailReport,
 		getSummaryReport:  getSummaryReport,
 		generateMCPToken:  generateMCPToken,
@@ -100,20 +109,21 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	)
 
 	// get action
-	action = predictionuc.PredictAction(
-		ctx,
-		message.Text,
-		message.QuotedText,
-		message.IsGroup,
-		message.IsReply,
-	)
+	action = s.predictAction(ctx, message)
+
+	// help works for everyone, registered or not, in any chat; the user is only read for the persona setting
+	if action == predictionuc.ACTION_HELP {
+		user, _ = s.validateUser.Execute(ctx, message.SenderJID)
+		p := personauc.Of(user)
+		return render.RenderHelp(p.HelpIntro, p.Name, message.IsGroup)
+	}
 
 	// validate user
 	if action != predictionuc.ACTION_REGISTRATION {
 		if user, err = s.validateUser.Execute(ctx, message.SenderJID); err != nil {
 			util.LogError("validate user failed", err, "chat_jid", message.SenderJID)
 
-			return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrUserNotRegister)
+			return s.handleErrorEvent(ctx, message.SenderJID, nil, constant.ErrUserNotRegister)
 		}
 	}
 
@@ -122,12 +132,12 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 		if group, err = s.validateGroup.Execute(ctx, message.ChatJID, message.SenderJID, message.GroupName); err != nil {
 			util.LogError("validate group failed", err, "chat_jid", message.ChatJID, "sender_jid", message.SenderJID)
 
-			return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrInvalidGroup)
+			return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidGroup)
 		}
 	}
 
 	if message.IsGroup && action == predictionuc.ACTION_SPLIT {
-		return s.SplitTransaction(ctx, message.SenderJID, group)
+		return s.SplitTransaction(ctx, message.SenderJID, user, group)
 	}
 
 	// process action
@@ -145,7 +155,7 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 		return s.GetDetailReport(ctx, message.SenderJID, message.Text, message.QuotedText, user, group, false)
 
 	case predictionuc.ACTION_AMEND:
-		return s.AmendTransaction(ctx, message.SenderJID, message.Text, user, group, message.StanzaID)
+		return s.AmendTransaction(ctx, message.SenderJID, message.Text, user, message.StanzaID)
 
 	case predictionuc.ACTION_RECORD:
 		return s.EnqueueRecordTransaction(ctx, message, user, group)
@@ -153,8 +163,11 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	case predictionuc.ACTION_MCP:
 		return s.GenerateMCPToken(ctx, message.SenderJID, user, message.IsGroup)
 
+	case predictionuc.ACTION_PERSONA:
+		return s.SetPersona(ctx, message.SenderJID, message.Text, user)
+
 	default:
-		return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrInvalidRequest)
+		return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidRequest)
 
 	}
 }
@@ -169,10 +182,10 @@ func (s *Chatbot) RegisterUser(ctx context.Context, jid, rawText string) []rende
 		return registerResponse.RenderSuccess()
 	}
 
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, registeredUser, err)
 }
 
-func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, group *domain.Group) []render.Reply {
+func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, user *domain.User, group *domain.Group) []render.Reply {
 	result, err := s.splitTransaction.Execute(ctx, group)
 	if err == nil && result != nil {
 		var memberShares []render.MemberShare
@@ -203,11 +216,21 @@ func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, group *domai
 		return splitResponse.RenderSuccess()
 	}
 
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
 func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group) []render.Reply {
-	result, err := s.getSummaryReport.Execute(ctx, rawText, user, group)
+	query, err := s.interpreter.ParseSummary(ctx, rawText)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.getSummaryReport.Execute(ctx, reportuc.SummaryRequest{
+		User:   user,
+		Group:  group,
+		Period: query.Period,
+		Type:   query.Type,
+	})
 	if err == nil && result != nil {
 		topExpenseCategory, _ := result.ExpenseInfo.GetTopTransaction()
 		topIncomeCategory, _ := result.IncomeInfo.GetTopTransaction()
@@ -238,11 +261,30 @@ func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText stri
 		)
 		return reportSummaryResponse.RenderSuccess()
 	}
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
+// GetDetailReport lists transactions: a new request (isFirstPage) is read by the AI parser, a reply to a page by rules on the quoted page.
 func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quotedText string, user *domain.User, group *domain.Group, isFirstPage bool) []render.Reply {
-	result, err := s.getDetailReport.Execute(ctx, rawText, quotedText, user, group, isFirstPage)
+	var (
+		query *interpreteruc.PageQuery
+		err   error
+	)
+	if isFirstPage {
+		query, err = s.interpreter.ParseDetail(ctx, rawText)
+	} else {
+		query, err = s.interpreter.ParseDetailPage(rawText, quotedText)
+	}
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.getDetailReport.Execute(ctx, reportuc.DetailRequest{
+		User:   user,
+		Group:  group,
+		Period: query.Period,
+		Page:   query.Page,
+	})
 	if err == nil && result != nil {
 		reportDetailResponse := render.NewReportDetailResponseSuccess(
 			ctx,
@@ -256,17 +298,33 @@ func (s *Chatbot) GetDetailReport(ctx context.Context, jid string, rawText, quot
 		)
 		return reportDetailResponse.RenderSuccess()
 	}
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
-func (s *Chatbot) AmendTransaction(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group, messageID string) []render.Reply {
-	result, err := s.amendTransaction.Execute(ctx, rawText, user, group, messageID)
+// AmendTransaction applies a reply to a transaction confirmation: find the replied transaction, read what the reply asks, then apply it.
+func (s *Chatbot) AmendTransaction(ctx context.Context, jid string, rawText string, user *domain.User, messageID string) []render.Reply {
+	target, err := s.amendTransaction.Target(ctx, user, messageID)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	action, change, err := s.interpreter.ParseAmend(ctx, rawText, target)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	result, err := s.amendTransaction.Execute(ctx, transactionuc.AmendRequest{
+		User:   user,
+		Target: target,
+		Action: action,
+		Change: change,
+	})
 	if err == nil && result != nil {
 		isDeleted := result.Outcome == transactionuc.AmendOutcomeDeleted
 
 		deletedMessage := ""
 		if isDeleted {
-			deletedMessage = s.picker.PickDeleted(jid)
+			deletedMessage = s.picker.PickDeleted(jid, personaIDOf(user))
 		}
 
 		amendResponse := render.NewAmendResponseSuccess(
@@ -278,7 +336,7 @@ func (s *Chatbot) AmendTransaction(ctx context.Context, jid string, rawText stri
 		)
 		return amendResponse.RenderSuccess()
 	}
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, user, err)
 }
 
 // EnqueueRecordTransaction queues the message for the next batch parse; the confirmation arrives later through RunRecordBatcher.
@@ -286,7 +344,7 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 	// validate user
 	isValidUser, userID := transactionuc.ValidateUser(user)
 	if !isValidUser {
-		return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrInvalidUser)
+		return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidUser)
 	}
 
 	// validate group
@@ -304,17 +362,65 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 		SenderJID:  message.SenderJID,
 		Text:       message.Text,
 		ReceivedAt: message.ReceivedAt,
+
+		User:  user,
+		Group: group,
+
+		PersonaID: personaIDOf(user),
+		QuipVoice: personauc.Of(user).Voice(),
 	})
 	if !isQueued {
-		return s.handleErrorEvent(ctx, message.SenderJID, constant.ErrInvalidRequest)
+		return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidRequest)
 	}
 
 	ack := ""
 	if needAck {
-		ack = s.picker.PickAck(message.SenderJID)
+		ack = s.picker.PickAck(message.SenderJID, personaIDOf(user))
 	}
 
 	return render.RenderRecordAccepted(ack)
+}
+
+// predictAction routes a message. A reply to a transaction confirmation is recognised by the replied message's ID, whatever the quoted text says; everything else goes through the prediction rules.
+func (s *Chatbot) predictAction(ctx context.Context, message *IncomingMessage) predictionuc.Action {
+	if message.IsReply {
+		isConfirmation, err := s.amendTransaction.IsConfirmation(ctx, message.StanzaID)
+		if err != nil {
+			util.LogError("lookup replied message failed", err, "chat_jid", message.ChatJID)
+		}
+		if isConfirmation {
+			return predictionuc.ACTION_AMEND
+		}
+	}
+
+	return predictionuc.PredictAction(
+		ctx,
+		message.Text,
+		message.QuotedText,
+		message.IsGroup,
+		message.IsReply,
+	)
+}
+
+// ProcessRedirect answers a message the record parser found was not a record but a summary, list or help request. It first removes the pending reaction the message got when it was queued.
+func (s *Chatbot) ProcessRedirect(ctx context.Context, delivery RecordDelivery) []render.Reply {
+	message := delivery.Message
+	util.LogInfo("record message redirected", "intent", delivery.Redirect, "message_id", message.MessageID)
+
+	var replies []render.Reply
+	switch delivery.Redirect {
+	case domain.IntentSummary:
+		replies = s.GetSummaryReport(ctx, message.SenderJID, message.Text, message.User, message.Group)
+	case domain.IntentList:
+		replies = s.GetDetailReport(ctx, message.SenderJID, message.Text, "", message.User, message.Group, true)
+	case domain.IntentHelp:
+		p := personauc.Of(message.User)
+		replies = render.RenderHelp(p.HelpIntro, p.Name, message.Group != nil)
+	default:
+		replies = s.handleErrorEvent(ctx, message.SenderJID, message.User, constant.ErrInvalidRequest)
+	}
+
+	return append([]render.Reply{{RemoveReaction: true}}, replies...)
 }
 
 // RunRecordBatcher flushes queued record messages until ctx is done, handing each finished message to deliver.
@@ -333,7 +439,44 @@ func (s *Chatbot) GenerateMCPToken(ctx context.Context, jid string, user *domain
 		return mcpTokenResponse.RenderSuccess()
 	}
 
-	return s.handleErrorEvent(ctx, jid, err)
+	return s.handleErrorEvent(ctx, jid, user, err)
+}
+
+// SetPersona switches the sender to the persona named by "persona <name|number>". A bare "persona", or a choice that matches no persona, shows the menu.
+func (s *Chatbot) SetPersona(ctx context.Context, jid, rawText string, user *domain.User) []render.Reply {
+	choice, hasChoice := predictionuc.ParsePersonaCommand(rawText)
+	if !hasChoice {
+		return renderPersonaMenu(user, "")
+	}
+
+	selected, found := personauc.Find(choice)
+	if !found {
+		return renderPersonaMenu(user, choice)
+	}
+
+	updated, err := s.setPersona.Execute(ctx, user, string(selected.ID))
+	if err == nil && updated != nil {
+		return render.RenderPersonaSelected(selected.Selected)
+	}
+
+	return s.handleErrorEvent(ctx, jid, user, err)
+}
+
+func renderPersonaMenu(user *domain.User, unknownChoice string) []render.Reply {
+	current := personauc.Of(user)
+
+	options := make([]render.PersonaOption, 0, len(personauc.All()))
+	for i, p := range personauc.All() {
+		options = append(options, render.PersonaOption{
+			Number:      i + 1,
+			ID:          string(p.ID),
+			Name:        p.Name,
+			Description: p.Description,
+			IsCurrent:   p.ID == current.ID,
+		})
+	}
+
+	return render.RenderPersonaMenu(options, unknownChoice)
 }
 
 func (s *Chatbot) UpdateMessageID(ctx context.Context, transactionID int64, messageID string) error {
@@ -353,9 +496,15 @@ func mappingResponseCode(err error) *constant.ErrCode {
 	return code
 }
 
-func (s *Chatbot) handleErrorEvent(ctx context.Context, jid string, err error) []render.Reply {
+// personaIDOf is the ID of user's persona; a nil user (not registered yet) or an unknown stored ID gets the default.
+func personaIDOf(user *domain.User) string {
+	return string(personauc.Of(user).ID)
+}
+
+// handleErrorEvent renders err for the sender in their persona's voice (nil user: the default persona).
+func (s *Chatbot) handleErrorEvent(ctx context.Context, jid string, user *domain.User, err error) []render.Reply {
 	errorCode := mappingResponseCode(err)
-	errorMessage := s.picker.Pick(jid, errorCode)
+	errorMessage := s.picker.Pick(jid, errorCode, personaIDOf(user))
 	errorResponse := render.NewResponseError(ctx, errorCode, errorMessage)
 	return errorResponse.RenderError()
 }

@@ -6,9 +6,10 @@ import (
 )
 
 type ParsedMessage struct {
-	Index int // position of the item in a batch request (1-based); 0 outside a batch
-	Valid bool
-	Quip  string
+	Index  int           // position of the item in a batch request (1-based); 0 outside a batch
+	Intent MessageIntent // what a batch item asks for; only set by the record batch parser
+	Valid  bool
+	Quip   string
 
 	TransactionMessage *ParsedTransactionMessage
 	ReportMessage      *ParsedReportMessage
@@ -19,8 +20,25 @@ type ParseBatchItem struct {
 	Index      int
 	Text       string
 	ReceivedAt time.Time
-	NeedQuip   bool
+	QuipVoice  *QuipVoice // nil: no quip for this item
 }
+
+// QuipVoice is how a persona writes the short AI reaction after a record. Key names it in the parser request; Description is the persona's own writing rules.
+type QuipVoice struct {
+	Key         string
+	Description string
+}
+
+// MessageIntent is what the AI parser thinks a free-text message asks for, when no rule matched it.
+type MessageIntent string
+
+const (
+	IntentRecord  MessageIntent = "record"
+	IntentSummary MessageIntent = "summary"
+	IntentList    MessageIntent = "list"
+	IntentHelp    MessageIntent = "help"
+	IntentOther   MessageIntent = "other"
+)
 
 type (
 	TransactionAction string

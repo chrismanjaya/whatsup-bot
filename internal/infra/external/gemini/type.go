@@ -11,6 +11,7 @@ type geminiRecordBatchRequest struct {
 
 type geminiRecordBatchResponse struct {
 	Index       int    `json:"index"`
+	Intent      string `json:"intent"`
 	Valid       bool   `json:"valid"`
 	Type        string `json:"type"`
 	Amount      int64  `json:"amount"`
@@ -48,6 +49,16 @@ func categoryEnum() []string {
 		values[i] = c.String()
 	}
 	return values
+}
+
+func recordIntentEnum() []string {
+	return []string{
+		string(domain.IntentRecord),
+		string(domain.IntentSummary),
+		string(domain.IntentList),
+		string(domain.IntentHelp),
+		string(domain.IntentOther),
+	}
 }
 
 func transactionTypeEnum() []string {

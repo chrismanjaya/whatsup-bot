@@ -1,32 +1,25 @@
 package transaction
 
 type Module struct {
-	record      *Record
-	recordBatch *RecordBatch
-	amend       *Amend
-	split       *Split
+	record *Record
+	amend  *Amend
+	split  *Split
 }
 
 func NewModule(
 	groupRepo GroupRepository,
 	transactionRepo TransactionRepository,
 	userRepo UserRepository,
-	geminiClient GeminiClient,
 ) Module {
 	return Module{
-		record:      NewRecord(transactionRepo),
-		recordBatch: NewRecordBatch(transactionRepo, geminiClient),
-		amend:       NewAmend(groupRepo, transactionRepo, userRepo, geminiClient),
-		split:       NewSplit(groupRepo, transactionRepo, userRepo, geminiClient),
+		record: NewRecord(transactionRepo),
+		amend:  NewAmend(transactionRepo),
+		split:  NewSplit(groupRepo, transactionRepo, userRepo),
 	}
 }
 
 func (m *Module) RecordUsecase() *Record {
 	return m.record
-}
-
-func (m *Module) RecordBatchUsecase() *RecordBatch {
-	return m.recordBatch
 }
 
 func (m *Module) AmendUsecase() *Amend {

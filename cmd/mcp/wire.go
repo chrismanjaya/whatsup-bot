@@ -36,7 +36,6 @@ func Build(ctx context.Context, cfg config.MCPConfig) (*mcpHandler.Handler, erro
 	reportModule := reportusecase.NewModule(
 		transactionRepo,
 		userRepo,
-		nil, // the mcp server does not parse chat messages
 	)
 
 	integrationModule := integrationusecase.NewModule(

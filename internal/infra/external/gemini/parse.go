@@ -36,6 +36,7 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 	systemInstruction := fmt.Sprintf(
 		recordBatchInstructionTemplate,
 		strings.Join(categories, ", "),
+		quipVoicesInstruction(items),
 	)
 
 	// generate parse config
@@ -51,6 +52,7 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 				Type: genai.TypeObject,
 				Properties: map[string]*genai.Schema{
 					"index":       {Type: genai.TypeInteger},
+					"intent":      {Type: genai.TypeString, Enum: recordIntentEnum()},
 					"valid":       {Type: genai.TypeBoolean},
 					"type":        {Type: genai.TypeString, Enum: transactionTypeEnum()},
 					"amount":      {Type: genai.TypeInteger},
@@ -59,7 +61,7 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 					"date":        {Type: genai.TypeString},
 					"quip":        {Type: genai.TypeString},
 				},
-				Required: []string{"index", "valid", "type", "amount", "category", "description", "date"},
+				Required: []string{"index", "intent", "valid", "type", "amount", "category", "description", "date"},
 			},
 		},
 	}
@@ -88,9 +90,10 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 	messages := make([]*domain.ParsedMessage, 0, len(responses))
 	for _, response := range responses {
 		messages = append(messages, &domain.ParsedMessage{
-			Index: response.Index,
-			Valid: response.Valid,
-			Quip:  response.Quip,
+			Index:  response.Index,
+			Intent: domain.MessageIntent(response.Intent),
+			Valid:  response.Valid,
+			Quip:   response.Quip,
 			TransactionMessage: &domain.ParsedTransactionMessage{
 				Type:        response.Type,
 				Amount:      response.Amount,
@@ -105,13 +108,38 @@ func (c *Client) ParseRecordBatch(ctx context.Context, items []domain.ParseBatch
 	return messages, nil
 }
 
+// quipVoicesInstruction lists each distinct voice the batch asks for, one "key": description line each. The voices come from our own persona registry, so they belong in the system instruction, not in the untrusted items.
+func quipVoicesInstruction(items []domain.ParseBatchItem) string {
+	var (
+		lines []string
+		seen  = map[string]struct{}{}
+	)
+
+	for _, item := range items {
+		if item.QuipVoice == nil {
+			continue
+		}
+		if _, ok := seen[item.QuipVoice.Key]; ok {
+			continue
+		}
+		seen[item.QuipVoice.Key] = struct{}{}
+		lines = append(lines, fmt.Sprintf("\t\t\t\t- %q: %s", item.QuipVoice.Key, item.QuipVoice.Description))
+	}
+
+	if len(lines) == 0 {
+		return "\t\t\t\t- (no item asks for a quip in this batch)"
+	}
+
+	return strings.Join(lines, "\n")
+}
+
 // buildRecordBatchContent wraps the items as a JSON array inside <items> tags. json.Marshal escapes '<' and '>', so a text can't close the tag and pose as instructions.
 func buildRecordBatchContent(items []domain.ParseBatchItem) (string, error) {
 	requests := make([]geminiRecordBatchRequest, 0, len(items))
 	for _, item := range items {
 		quip := "no"
-		if item.NeedQuip {
-			quip = "yes"
+		if item.QuipVoice != nil {
+			quip = item.QuipVoice.Key
 		}
 
 		requests = append(requests, geminiRecordBatchRequest{

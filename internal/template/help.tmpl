@@ -1,0 +1,26 @@
+{{.Intro}}
+
+📝 *Record a transaction*
+Tell me what you spent or earned. Several at once? One per line.
+_coffee 25k today_
+_salary 10jt yesterday_
+
+✏️ *Change or delete*
+Reply to a transaction confirmation with the change.
+_jadi 30k_ · _category food_ · _hapus_
+
+📊 *Summary*
+_summary this month_ · _rekap pengeluaran minggu ini_
+
+📋 *Transaction list*
+_transaksi kemarin_ · _history this week_
+Reply _next_ or _prev_ to a page to move between pages.
+{{if .IsGroup}}
+👥 *Split the bill*
+_split_ shows who pays whom in this group.
+{{end}}
+🔌 *Connect an AI assistant (MCP)*
+Send _mcp_ in a private chat.
+
+🎭 *Persona* (now *{{.PersonaName}}*)
+Send _persona_ to choose how I talk to you.

@@ -7,6 +7,7 @@ import (
 	"whatsupbot/internal/constant"
 )
 
+// Picker picks a reply variant from a persona's pools, avoiding the variant the same chat saw last.
 type Picker struct {
 	mu   sync.Mutex
 	rng  *rand.Rand
@@ -21,50 +22,57 @@ func NewPicker() *Picker {
 	}
 }
 
-func generatePoolKey(jid string, errCode *constant.ErrCode) string {
-	return fmt.Sprintf("%s:%d", jid, errCode.Code)
+func poolKey(jid string, persona *Persona, pool string) string {
+	return fmt.Sprintf("%s:%s:%s", jid, persona.ID, pool)
 }
 
-func generateAckPoolKey(jid string) string {
-	return jid + ":ack"
-}
-
-func generateDeletedPoolKey(jid string) string {
-	return jid + ":deleted"
-}
-
-func (p *Picker) Pick(jid string, errCode *constant.ErrCode) string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
+// Pick returns the error reply for errCode in the voice of personaID (an unknown ID uses the default persona). A persona missing errCode falls back to the default persona's pool.
+func (p *Picker) Pick(jid string, errCode *constant.ErrCode, personaID string) string {
 	if errCode == nil {
 		return ""
 	}
 
-	messagePool, found := ErrorMessagePools[errCode.Code]
+	persona := Get(personaID)
+	pool, found := persona.Errors[errCode.Code]
 	if !found {
+		persona = Default()
+		if pool, found = persona.Errors[errCode.Code]; !found {
+			return ""
+		}
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	idx := p.pickIndex(poolKey(jid, persona, fmt.Sprint(errCode.Code)), len(pool.Messages))
+
+	return fmt.Sprintf("%s %s", pool.Emoji, pool.Messages[idx])
+}
+
+// PickAck returns the persona's acknowledgement for a queued record, or "" when the persona has none (the pending reaction already shows it was received).
+func (p *Picker) PickAck(jid string, personaID string) string {
+	persona := Get(personaID)
+	if len(persona.Acks) == 0 {
 		return ""
 	}
 
-	idx := p.pickIndex(generatePoolKey(jid, errCode), len(messagePool.Messages))
-
-	return fmt.Sprintf("%s %s", messagePool.Emoji, messagePool.Messages[idx])
-}
-
-// PickAck returns one of AckMessages, avoiding the variant this jid saw last.
-func (p *Picker) PickAck(jid string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	return AckMessages[p.pickIndex(generateAckPoolKey(jid), len(AckMessages))]
+	return persona.Acks[p.pickIndex(poolKey(jid, persona, "ack"), len(persona.Acks))]
 }
 
-// PickDeleted returns one of DeletedMessages, avoiding the variant this jid saw last.
-func (p *Picker) PickDeleted(jid string) string {
+// PickDeleted returns the persona's reply once a transaction is deleted.
+func (p *Picker) PickDeleted(jid string, personaID string) string {
+	persona := Get(personaID)
+	if len(persona.Deleted) == 0 {
+		persona = Default()
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	return DeletedMessages[p.pickIndex(generateDeletedPoolKey(jid), len(DeletedMessages))]
+	return persona.Deleted[p.pickIndex(poolKey(jid, persona, "deleted"), len(persona.Deleted))]
 }
 
 // pickIndex picks a random index in [0, size), skipping the one last picked for poolKey. Callers must hold mu.

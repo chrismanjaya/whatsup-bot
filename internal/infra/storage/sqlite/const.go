@@ -6,8 +6,9 @@ const (
 			id          INTEGER PRIMARY KEY AUTOINCREMENT,
 			jid         TEXT NOT NULL UNIQUE,
 			name        TEXT NOT NULL,
-			email       TEXT,
-			register_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			email           TEXT,
+			register_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			persona         TEXT NOT NULL DEFAULT 'frankie'
 		);
 
 		CREATE TABLE IF NOT EXISTS groups (

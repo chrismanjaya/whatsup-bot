@@ -36,8 +36,3 @@ type (
 		GetListMember(ctx context.Context, groupID int64) ([]*domain.User, error)
 	}
 )
-
-type GeminiClient interface {
-	ParseReportSummaryMessage(ctx context.Context, rawMessage string) (*domain.ParsedMessage, error)
-	ParseReportDetailMessage(ctx context.Context, rawMessage string) (*domain.ParsedMessage, error)
-}

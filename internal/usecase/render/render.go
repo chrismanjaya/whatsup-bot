@@ -7,9 +7,10 @@ import (
 
 type (
 	Reply struct {
-		Text     string
-		Reaction string // when set, react to the incoming message with this emoji instead of sending Text
-		IsQuoted bool   // send Text as a quoted reply to the incoming message
+		Text           string
+		Reaction       string // when set, react to the incoming message with this emoji instead of sending Text
+		RemoveReaction bool   // remove the bot's reaction from the incoming message instead of sending Text
+		IsQuoted       bool   // send Text as a quoted reply to the incoming message
 
 		IsQuotedReplied bool // send Text as a quoted reply to the message the incoming message replied to
 		Metadata        Metadata
@@ -47,6 +48,9 @@ const (
 	templateNameGimmick = "gimmick.tmpl"
 
 	templateNameMCPToken = "mcp_token.tmpl"
+
+	templateNameHelp        = "help.tmpl"
+	templateNamePersonaMenu = "persona_menu.tmpl"
 )
 
 type (
@@ -133,6 +137,20 @@ type (
 	// MCP token template data
 	TemplateDataMCPToken struct {
 		MCPURL string
+	}
+
+	// Help template data
+	TemplateDataHelp struct {
+		Intro       string
+		PersonaName string
+		IsGroup     bool
+	}
+
+	// Persona menu template data
+	TemplateDataPersonaMenu struct {
+		Options       []PersonaOption
+		UnknownChoice string
+		Example       string // an ID to show in "e.g. persona <id>"
 	}
 )
 

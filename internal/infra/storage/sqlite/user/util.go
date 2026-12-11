@@ -12,7 +12,8 @@ const userColumns = `
 	jid, 
 	name, 
 	email, 
-	register_at 
+	register_at,
+	persona
 `
 
 func scanRow(row *sql.Row) (*domain.User, error) {
@@ -46,6 +47,7 @@ func scanRowFrom(scan func(dest ...any) error) (*domain.User, error) {
 		&user.Name,
 		&user.Email,
 		&user.RegisterAt,
+		&user.Persona,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {

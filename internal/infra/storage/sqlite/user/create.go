@@ -10,8 +10,9 @@ const createQuery = `
 		INSERT INTO users (
 			jid, 
 			name,
-			email
-		) VALUES (?, ?, ?)
+			email,
+			persona
+		) VALUES (?, ?, ?, ?)
 `
 
 func (r *Repository) Create(ctx context.Context, u *domain.User) error {
@@ -19,6 +20,7 @@ func (r *Repository) Create(ctx context.Context, u *domain.User) error {
 		u.JID,
 		u.Name,
 		u.Email,
+		u.Persona,
 	)
 	if err != nil {
 		return util.Wrap(err, "insert user failed")

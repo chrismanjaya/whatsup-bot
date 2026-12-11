@@ -353,6 +353,9 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 		groupID = &id
 	}
 
+	// a message without an amount is likely a request the AI will redirect, not a record: it waits with a typing indicator instead of the record ack
+	isSilent := !predictionuc.ContainsAmount(message.Text)
+
 	// enqueue message
 	isQueued, needAck := s.recordBatcher.Enqueue(RecordMessage{
 		UserID:     userID,
@@ -368,6 +371,8 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 
 		PersonaID: personaIDOf(user),
 		QuipVoice: personauc.Of(user).Voice(),
+
+		IsSilent: isSilent,
 	})
 	if !isQueued {
 		return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidRequest)
@@ -378,7 +383,7 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 		ack = s.picker.PickAck(message.SenderJID, personaIDOf(user))
 	}
 
-	return render.RenderRecordAccepted(ack)
+	return render.RenderRecordAccepted(ack, isSilent)
 }
 
 // predictAction routes a message. A reply to a transaction confirmation is recognised by the replied message's ID, whatever the quoted text says; everything else goes through the prediction rules.
@@ -402,7 +407,7 @@ func (s *Chatbot) predictAction(ctx context.Context, message *IncomingMessage) p
 	)
 }
 
-// ProcessRedirect answers a message the record parser found was not a record but a summary, list or help request. It first removes the pending reaction the message got when it was queued.
+// ProcessRedirect answers a message the record parser found was not a record but a summary, list or help request. It first removes the pending reaction, if the message got one when it was queued.
 func (s *Chatbot) ProcessRedirect(ctx context.Context, delivery RecordDelivery) []render.Reply {
 	message := delivery.Message
 	util.LogInfo("record message redirected", "intent", delivery.Redirect, "message_id", message.MessageID)

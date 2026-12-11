@@ -284,6 +284,21 @@ func TestRecordBatcherAckOncePerWindow(t *testing.T) {
 	}
 }
 
+func TestRecordBatcherSilentMessageKeepsTheAck(t *testing.T) {
+	batcher := newTestBatcher(&fakeRecordBatch{}, 10)
+
+	silent := recordMessage(1, "m1", "trx today")
+	silent.IsSilent = true
+	if isQueued, needAck := batcher.Enqueue(silent); !isQueued || needAck {
+		t.Fatalf("silent message: queued=%v ack=%v, want queued without ack", isQueued, needAck)
+	}
+
+	// the silent message must not use up the ack: the user's next record still gets one
+	if isQueued, needAck := batcher.Enqueue(recordMessage(1, "m2", "kopi 25k")); !isQueued || !needAck {
+		t.Fatalf("record after silent message: queued=%v ack=%v, want ack", isQueued, needAck)
+	}
+}
+
 func TestRecordBatcherSkipsAckWhenResultIsImminent(t *testing.T) {
 	now := time.Date(2026, 10, 28, 9, 0, 0, 0, util.Jakarta)
 

@@ -197,9 +197,16 @@ func (h *Handler) sendReplies(ctx context.Context, target replyTarget, replies [
 	var (
 		startTyping = time.Now()
 		hasText     bool
+		keepTyping  bool
 	)
 
 	for _, reply := range replies {
+		if reply.KeepTyping {
+			keepTyping = true
+			h.composing(ctx, target.chat, true)
+			continue
+		}
+
 		if reply.Reaction != "" || reply.RemoveReaction {
 			h.react(ctx, target, reply.Reaction) // an empty reaction removes the previous one
 			continue
@@ -215,7 +222,7 @@ func (h *Handler) sendReplies(ctx context.Context, target replyTarget, replies [
 		time.Sleep(sendInterval)
 	}
 
-	if withTyping && !hasText {
+	if withTyping && !hasText && !keepTyping {
 		h.composing(ctx, target.chat, false)
 	}
 }

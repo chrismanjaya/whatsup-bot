@@ -27,7 +27,7 @@ type Action int32
 var (
 	// report keywords only count in a message without an amount: "bayar laporan pajak 50k" is a record
 	summaryKeywords []string = []string{"summary", "summarize", "summarise", "report", "rangkum", "ringkas", "laporan", "rekap"}
-	detalKeywords   []string = []string{"transaksi", "transaction", "riwayat", "history", "daftar", "list"}
+	detalKeywords   []string = []string{"transaksi", "transaction", "transactions", "trx", "txn", "riwayat", "history", "daftar", "list"}
 
 	// commands match the whole message (or its first word, for commands that take arguments), so "beli menu 20k" or "split bill 50k" stay records
 	helpCommands        = []string{"help", "menu", "bantuan", "fitur", "?"}

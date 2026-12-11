@@ -26,6 +26,9 @@ type (
 		// PersonaID and QuipVoice are the sender's persona when the message arrived (QuipVoice nil: no quip).
 		PersonaID string
 		QuipVoice *domain.QuipVoice
+
+		// IsSilent marks a message with no amount, likely a request rather than a record: it gets no canned ack and does not use up the sender's ack for this window.
+		IsSilent bool
 	}
 
 	// recordEntry tracks a message whose lines may be parsed across several batches; it is delivered once remaining reaches 0.
@@ -81,6 +84,10 @@ func (q *recordQueue) push(message RecordMessage) pushResult {
 
 	for i := range lines {
 		q.items = append(q.items, &recordItem{entry: entry, line: i})
+	}
+
+	if message.IsSilent {
+		return pushResult{isQueued: true, queueLen: len(q.items)}
 	}
 
 	_, acked := q.ackedUsers[message.UserID]

@@ -44,8 +44,12 @@ func NewRecordResponse(
 	}
 }
 
-// RenderRecordAccepted is sent right after a record message is queued: a pending reaction, plus a canned ack line when one is given.
-func RenderRecordAccepted(ack string) []Reply {
+// RenderRecordAccepted is sent right after a record message is queued: a pending reaction, plus a canned ack line when one is given. A silent message (no amount, likely a request) only keeps the typing indicator on until its answer arrives.
+func RenderRecordAccepted(ack string, isSilent bool) []Reply {
+	if isSilent {
+		return []Reply{{KeepTyping: true}}
+	}
+
 	replies := []Reply{{Reaction: ReactionPending}}
 	if ack != "" {
 		replies = append(replies, Reply{Text: ack})

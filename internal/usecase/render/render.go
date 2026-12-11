@@ -10,6 +10,7 @@ type (
 		Text           string
 		Reaction       string // when set, react to the incoming message with this emoji instead of sending Text
 		RemoveReaction bool   // remove the bot's reaction from the incoming message instead of sending Text
+		KeepTyping     bool   // leave the typing indicator on instead of sending Text: the answer comes later
 		IsQuoted       bool   // send Text as a quoted reply to the incoming message
 
 		IsQuotedReplied bool // send Text as a quoted reply to the message the incoming message replied to

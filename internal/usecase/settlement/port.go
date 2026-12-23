@@ -18,7 +18,7 @@ type (
 	SettlementRepository interface {
 		// Create saves every settlement or none, and sets their IDs.
 		Create(ctx context.Context, settlements []*domain.Settlement) error
-		UpdateAmount(ctx context.Context, settlementID, amount int64) error
+		Update(ctx context.Context, settlementID, amount int64, date time.Time) error
 		Delete(ctx context.Context, settlementID int64) error
 
 		FindByMessage(ctx context.Context, messageID string) (*domain.Settlement, error)

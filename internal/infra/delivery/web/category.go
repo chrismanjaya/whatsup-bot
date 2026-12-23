@@ -13,6 +13,7 @@ type look struct {
 }
 
 var (
+	autoLook       = look{"Choose for me", "auto", "M11 4l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM18 15v6M15 18h6"}
 	settlementLook = look{"Settlements", "cream", "M4 9h15l-4-4M20 15H5l4 4"}
 
 	categoryLooks = map[domain.Category]look{
@@ -44,7 +45,7 @@ var (
 var categoryOptions = func() []categoryOption {
 	options := make([]categoryOption, 0, len(domain.AllCategories))
 	for _, category := range domain.AllCategories {
-		options = append(options, categoryOption{Value: category.String(), Label: lookOf(category).Label})
+		options = append(options, categoryOption{Value: category.String(), Look: lookOf(category)})
 	}
 	return options
 }()

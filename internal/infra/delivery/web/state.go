@@ -97,9 +97,18 @@ func (s state) url() string {
 
 // expenseURL is an address under the expenses of the space. It carries the state, to return to the same page.
 func (s state) expenseURL(path string) string {
+	return s.entryURL(expensesPath, path)
+}
+
+// settlementURL is the same for the settlements of a group.
+func (s state) settlementURL(path string) string {
+	return s.entryURL(settlementsPath, path)
+}
+
+func (s state) entryURL(kind, path string) string {
 	values := s.values()
 	values.Set(paramView, s.View)
-	return spacePath(s.GroupID, expensesPath) + path + "?" + values.Encode()
+	return spacePath(s.GroupID, kind) + path + "?" + values.Encode()
 }
 
 func (s state) withView(view string) state {

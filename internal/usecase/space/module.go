@@ -1,4 +1,4 @@
-// Package space reads and changes what the website shows of one space: a group, or the user's private expenses. A nil group always means the private expenses of the user who asks, and a group is only opened for its members. An expense is only changed by the user who recorded it.
+// Package space reads and changes what the website shows of one space: a group, or the user's private expenses. A nil group always means the private expenses of the user who asks, and a group is only opened for its members. An expense or settlement is only changed by the user who recorded it.
 package space
 
 type Module struct {
@@ -10,6 +10,11 @@ type Module struct {
 	addExpense    *AddExpense
 	updateExpense *UpdateExpense
 	deleteExpense *DeleteExpense
+
+	findSettlement   *FindSettlement
+	addSettlement    *AddSettlement
+	updateSettlement *UpdateSettlement
+	deleteSettlement *DeleteSettlement
 }
 
 func NewModule(
@@ -21,6 +26,8 @@ func NewModule(
 	suggester CategorySuggester,
 	recorder Recorder,
 	amender Amender,
+	settlementRecorder SettlementRecorder,
+	settlementAmender SettlementAmender,
 ) *Module {
 	return &Module{
 		getEntries: NewGetEntries(groupRepo, settlementRepo, transactionRepo),
@@ -31,6 +38,11 @@ func NewModule(
 		addExpense:    NewAddExpense(groupRepo, suggester, recorder),
 		updateExpense: NewUpdateExpense(groupRepo, transactionRepo, amender),
 		deleteExpense: NewDeleteExpense(groupRepo, transactionRepo, amender),
+
+		findSettlement:   NewFindSettlement(groupRepo, settlementRepo),
+		addSettlement:    NewAddSettlement(groupRepo, settlementRecorder),
+		updateSettlement: NewUpdateSettlement(groupRepo, settlementRepo, settlementAmender),
+		deleteSettlement: NewDeleteSettlement(groupRepo, settlementRepo, settlementAmender),
 	}
 }
 
@@ -60,4 +72,20 @@ func (m *Module) UpdateExpenseUsecase() *UpdateExpense {
 
 func (m *Module) DeleteExpenseUsecase() *DeleteExpense {
 	return m.deleteExpense
+}
+
+func (m *Module) FindSettlementUsecase() *FindSettlement {
+	return m.findSettlement
+}
+
+func (m *Module) AddSettlementUsecase() *AddSettlement {
+	return m.addSettlement
+}
+
+func (m *Module) UpdateSettlementUsecase() *UpdateSettlement {
+	return m.updateSettlement
+}
+
+func (m *Module) DeleteSettlementUsecase() *DeleteSettlement {
+	return m.deleteSettlement
 }

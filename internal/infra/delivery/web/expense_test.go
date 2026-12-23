@@ -155,7 +155,8 @@ func TestAddEditMoveDeleteUndo(t *testing.T) {
 
 	// edit
 	body = b.open(page + "/1?view=transactions&date=2026-11")
-	expect(t, "form", status, http.StatusOK, body, `value="1.500.000"`, `value="housing" selected`, `value="2026-11-30"`, `max="2026-12-22"`, "WhatsApp group. Split equally")
+	expect(t, "form", status, http.StatusOK, body, `value="1.500.000"`, `" selected>Housing</option>`, `value="2026-11-30"`, `max="2026-12-22"`, "WhatsApp group. Split equally")
+	expect(t, "category icon", 200, 200, body, `data-path="`+lookOf(domain.CategoryHousing).Icon+`"`) // not escaped like a link
 	status, _, body = b.post(page+"/1?view=transactions&date=2026-11", formFor("1.400.000", "hotel bali", "housing", "2026-11-30"))
 	expect(t, "edit", status, http.StatusOK, body, "Changes saved", "Rp1.400.000")
 
@@ -222,6 +223,13 @@ func TestQuickAdd(t *testing.T) {
 		t.Fatalf("saved:\n%s\nwant:\n%s", got, want)
 	}
 
+	// "More options" opens the full form with what was typed, and saves nothing
+	status, _, body = a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"sate 40rb"}, "date": {"2026-12-20"}, "more": {"1"}})
+	expect(t, "more options", status, http.StatusOK, body, `value="40.000"`, `value="sate"`, `value="2026-12-20"`)
+	if got := s.dump(); got != want {
+		t.Fatalf("more options saved something:\n%s", got)
+	}
+
 	// what is missing is asked for in the form, with the rest filled in
 	status, _, body = a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"martabak"}, "date": {"2026-12-20"}})
 	expect(t, "no amount", status, http.StatusUnprocessableEntity, body, "Enter an amount", `value="martabak"`, `value="2026-12-20"`)
@@ -253,7 +261,7 @@ func TestExpenseFormErrors(t *testing.T) {
 		{"typing slip", formFor("5000", "x", "food", "0026-12-20"), 422, "Choose a date"},
 		{"unknown category", formFor("5000", "x", "bribes", "2026-12-20"), 400, "Nothing was changed"},
 	} {
-		for _, path := range []string{"", expensePath(id)} {
+		for _, path := range []string{"", entryPath(id)} {
 			status, _, body := a.post(s.url+"/groups/1/expenses"+path, tt.form)
 			expect(t, tt.name+path, status, tt.want, body, tt.text)
 		}

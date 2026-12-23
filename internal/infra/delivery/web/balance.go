@@ -21,6 +21,7 @@ const (
 type (
 	balanceData struct {
 		Transfers []transferData // empty when everyone is settled up
+		RecordURL string         // records any other payment; empty when the reader is alone, or has a transfer to settle
 		Note      string
 		Lines     []balanceLine // how the reader's balance adds up
 
@@ -33,9 +34,10 @@ type (
 	}
 
 	transferData struct {
-		Text   string
-		Amount string
-		Tone   string
+		Text      string
+		Amount    string
+		Tone      string
+		SettleURL string // empty when the reader has no part in it
 	}
 
 	balanceLine struct {
@@ -70,7 +72,11 @@ func newBalanceData(balance *settlementuc.Balance, result *spaceuc.EntriesResult
 		data.Note = "Counts everything from " + dateLabel(*balance.Since, today) + ". " + data.Note
 	}
 	for _, transfer := range balance.Transfers {
-		data.Transfers = append(data.Transfers, newTransferData(transfer, p))
+		data.Transfers = append(data.Transfers, newTransferData(transfer, p, s))
+	}
+	hasOwn := slices.ContainsFunc(data.Transfers, func(t transferData) bool { return t.SettleURL != "" })
+	if !hasOwn && len(balance.Members) > 1 {
+		data.RecordURL = s.settlementURL("/new")
 	}
 
 	entries := newEntries(result, reader, s.withoutFilter())
@@ -93,8 +99,8 @@ func newBalanceData(balance *settlementuc.Balance, result *spaceuc.EntriesResult
 	return data
 }
 
-func newTransferData(transfer settlementuc.Transfer, p people) transferData {
-	data := transferData{Amount: rupiah(transfer.Amount)}
+func newTransferData(transfer settlementuc.Transfer, p people, s state) transferData {
+	data := transferData{Amount: rupiah(transfer.Amount), SettleURL: s.settleURL(transfer, p.reader)}
 	switch p.reader.ID {
 	case transfer.From.ID:
 		data.Text, data.Tone = "You owe "+transfer.To.Name, toneOwe

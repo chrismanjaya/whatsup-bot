@@ -53,7 +53,7 @@ type (
 		ShareText string
 		IsLent    bool
 		IsMine    bool   // shown in green; never in the personal space, where every entry is
-		URL       string // opens the expense; empty for a settlement
+		URL       string // opens it
 		MoveURL   string // changes its day; empty when the reader may not
 	}
 )
@@ -80,6 +80,11 @@ func (p people) object(userID int64) string {
 	return p.find(userID).Name
 }
 
+// payment says who paid whom.
+func (p people) payment(settlement *domain.Settlement) string {
+	return p.find(settlement.FromUserID).Name + " paid " + p.object(settlement.ToUserID)
+}
+
 // newEntries lists the expenses and settlements that pass the filter, newest first.
 func newEntries(result *spaceuc.EntriesResult, reader *domain.User, s state) []entry {
 	p := people{reader: reader, members: result.Members}
@@ -89,7 +94,7 @@ func newEntries(result *spaceuc.EntriesResult, reader *domain.User, s state) []e
 		entries = append(entries, newExpenseEntry(expense, p, s))
 	}
 	for _, settlement := range result.Settlements {
-		entries = append(entries, newSettlementEntry(settlement, p))
+		entries = append(entries, newSettlementEntry(settlement, p, s))
 	}
 
 	entries = slices.DeleteFunc(entries, func(e entry) bool { return !s.isShowing(e) })
@@ -109,9 +114,9 @@ func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 	e.Look = lookOf(expense.Category)
 	e.Text = expense.Description
 	e.Payer = p.find(expense.UserID)
-	e.URL = s.expenseURL(expensePath(e.ID))
+	e.URL = s.expenseURL(entryPath(e.ID))
 	if expense.UserID == p.reader.ID {
-		e.MoveURL = s.expenseURL(expensePath(e.ID) + "/move")
+		e.MoveURL = s.expenseURL(entryPath(e.ID) + "/move")
 	}
 	if s.GroupID == 0 {
 		return e
@@ -132,7 +137,7 @@ func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 	return e
 }
 
-func newSettlementEntry(settlement *domain.Settlement, p people) entry {
+func newSettlementEntry(settlement *domain.Settlement, p people, s state) entry {
 	e := newEntry(settlement.SettlementDate, settlement.Amount)
 	e.ID = settlement.ID
 	e.CreatedAt = settlement.CreatedAt
@@ -140,7 +145,8 @@ func newSettlementEntry(settlement *domain.Settlement, p people) entry {
 	e.Category = categorySettlement
 	e.Look = settlementLook
 	e.Payer = p.find(settlement.FromUserID)
-	e.Text = e.Payer.Name + " paid " + p.object(settlement.ToUserID)
+	e.Text = p.payment(settlement)
+	e.URL = s.settlementURL(entryPath(e.ID))
 	e.IsMine = settlement.FromUserID == p.reader.ID
 	return e
 }
@@ -166,7 +172,7 @@ func (s state) isShowing(e entry) bool {
 
 // Anchor is the ID of the entry on the page.
 func (e entry) Anchor() string {
-	return entryAnchor(e.ID)
+	return entryAnchor(e.IsExpense, e.ID)
 }
 
 // Detail is the line under the text: who paid. The icon shows the category.

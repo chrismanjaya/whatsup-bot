@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 
+	"google.golang.org/genai"
+
 	"whatsupbot/internal/config"
 	"whatsupbot/internal/domain"
 	webHandler "whatsupbot/internal/infra/delivery/web"
+	"whatsupbot/internal/infra/external/gemini"
 	"whatsupbot/internal/infra/service"
 	"whatsupbot/internal/infra/storage/sqlite"
 
@@ -17,9 +20,12 @@ import (
 	userRepo "whatsupbot/internal/infra/storage/sqlite/user"
 	webSessionRepo "whatsupbot/internal/infra/storage/sqlite/websession"
 
+	categoryusecase "whatsupbot/internal/usecase/category"
 	groupusecase "whatsupbot/internal/usecase/group"
+	interpreterusecase "whatsupbot/internal/usecase/interpreter"
 	settlementusecase "whatsupbot/internal/usecase/settlement"
 	spaceusecase "whatsupbot/internal/usecase/space"
+	transactionusecase "whatsupbot/internal/usecase/transaction"
 	websessionusecase "whatsupbot/internal/usecase/websession"
 
 	"whatsupbot/internal/util"
@@ -32,6 +38,22 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 	})
 	if err != nil {
 		return nil, util.Wrap(err, "init sqlite failed")
+	}
+
+	// setup interpreter: the website works without it
+	var interpreter categoryusecase.Interpreter
+	if cfg.GeminiAPIKey != "" {
+		geminiClient, err := gemini.NewClient(ctx, gemini.Config{
+			ClientConfig: &genai.ClientConfig{
+				APIKey:  cfg.GeminiAPIKey,
+				Backend: genai.BackendGeminiAPI,
+			},
+			Model: cfg.GeminiModel,
+		})
+		if err != nil {
+			return nil, util.Wrap(err, "init gemini failed")
+		}
+		interpreter = interpreterusecase.New(geminiClient)
 	}
 
 	// setup repository
@@ -55,12 +77,24 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 		transactionRepo,
 	)
 
+	categoryModule := categoryusecase.NewModule(
+		transactionRepo,
+		interpreter,
+	)
+
+	transactionModule := transactionusecase.NewModule(
+		transactionRepo,
+	)
+
 	spaceModule := spaceusecase.NewModule(
 		eventRepo,
 		groupRepo,
 		settlementRepo,
 		transactionRepo,
 		settlementModule.GetBalanceUsecase(),
+		categoryModule.SuggestUsecase(),
+		transactionModule.RecordUsecase(),
+		transactionModule.AmendUsecase(),
 	)
 
 	webSessionModule := websessionusecase.NewModule(
@@ -80,6 +114,10 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 		spaceModule.GetEntriesUsecase(),
 		spaceModule.GetBalanceUsecase(),
 		spaceModule.GetHistoryUsecase(),
+		spaceModule.FindExpenseUsecase(),
+		spaceModule.AddExpenseUsecase(),
+		spaceModule.UpdateExpenseUsecase(),
+		spaceModule.DeleteExpenseUsecase(),
 	)
 
 	// setup delivery

@@ -1,8 +1,7 @@
 {{define "title"}}{{.View.Label}} · {{.Name}}{{end}}
 
-{{define "icon"}}<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="{{.}}"/></svg>{{end}}
 {{define "lock"}}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>{{end}}
-{{define "person"}}<span class="person person-{{.Color}}" aria-hidden="true">{{.Initial}}</span>{{end}}
+{{define "badge"}}<span class="badge tone-{{.Tone}}" role="img" aria-label="{{.Label}}" title="{{.Label}}">{{template "icon" .Icon}}</span>{{end}}
 
 {{define "body"}}
 <header class="bar">
@@ -31,6 +30,7 @@
 </header>
 <div class="shell">
   <aside class="side" id="side" popover aria-label="Month and filter">
+    <a class="create keeps-day opens-sheet" href="{{.AddURL}}">{{template "icon" "M12 5v14M5 12h14"}}Add expense</a>
     {{template "mini" .Mini}}
     {{with .Filter}}{{template "filter" .}}{{end}}
   </aside>
@@ -39,6 +39,10 @@
     {{template "view" .}}
   </main>
 </div>
+<a class="fab keeps-day opens-sheet" href="{{.AddURL}}" aria-label="Add expense">{{template "icon" "M12 5v14M5 12h14"}}</a>
+{{with .Notice}}
+<div class="toast" role="status"><span>{{.Text}}</span>{{if .UndoAction}}<form method="post" action="{{.UndoAction}}">{{if .UndoDate}}<input type="hidden" name="date" value="{{.UndoDate}}">{{end}}<button type="submit">Undo</button></form>{{end}}</div>
+{{end}}
 {{end}}
 
 {{define "mini"}}

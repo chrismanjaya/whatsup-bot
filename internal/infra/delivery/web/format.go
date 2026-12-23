@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 
 	"whatsupbot/internal/util"
 )
@@ -14,6 +15,11 @@ const minus = "−"
 
 func rupiah(amount int64) string {
 	return util.FormatCurrency(amount, "IDR", language.Indonesian)
+}
+
+// groupDigits writes an amount for a field that already says Rp: 45.000
+func groupDigits(amount int64) string {
+	return message.NewPrinter(language.Indonesian).Sprintf("%d", amount)
 }
 
 func plural(count int, noun string) string {

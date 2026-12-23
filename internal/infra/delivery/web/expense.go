@@ -1,0 +1,439 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"whatsupbot/internal/constant"
+	"whatsupbot/internal/domain"
+	"whatsupbot/internal/usecase/prediction"
+	spaceuc "whatsupbot/internal/usecase/space"
+	"whatsupbot/internal/util"
+)
+
+const (
+	expensesPath = "expenses"
+
+	fieldAmount      = "amount"
+	fieldDescription = "description"
+	fieldCategory    = "category"
+	fieldDate        = "date"
+	fieldText        = "text"
+
+	// app.js sends this with a form it submits itself
+	scriptHeader = "X-Requested-With"
+)
+
+type (
+	// expenseRequest is a request about the expenses of one space. Its address also carries the state of the page it came from, to return there.
+	expenseRequest struct {
+		*http.Request
+		user  *domain.User
+		group *domain.Group // nil: the personal space
+		state state
+		id    int64 // 0 when the address names no expense
+	}
+
+	expenseHandler func(w http.ResponseWriter, r *expenseRequest)
+
+	// expenseData is the form to add or change an expense, or its details when it is someone else's.
+	expenseData struct {
+		Title     string
+		Name      string // of the space
+		SpaceNote string
+		IsNew     bool
+		CloseURL  string
+
+		// form
+		Action       string
+		DeleteAction string
+		Error        string
+		ErrorField   string
+		Amount       string
+		Description  string
+		Category     string
+		Categories   []categoryOption
+		Date         string
+		MaxDate      string
+
+		Entry   *entry // someone else's expense, which can't be changed
+		DayText string
+	}
+
+	categoryOption struct {
+		Value string
+		Label string
+	}
+)
+
+// handleExpenses adds the expense routes of groups and of the personal space.
+func (h *Handler) handleExpenses(mux *http.ServeMux) {
+	routes := []struct {
+		method, path string
+		handle       expenseHandler
+	}{
+		{http.MethodGet, "/new", h.newExpense},
+		{http.MethodPost, "", h.addExpense},
+		{http.MethodPost, "/quick", h.quickAddExpense},
+		{http.MethodGet, "/{expense}", h.showExpense},
+		{http.MethodPost, "/{expense}", h.updateExpense},
+		{http.MethodPost, "/{expense}/move", h.moveExpense},
+		{http.MethodPost, "/{expense}/delete", h.deleteExpense},
+		{http.MethodPost, "/{expense}/restore", h.restoreExpense},
+	}
+	for _, route := range routes {
+		path := expensesPath + route.path
+		mux.Handle(route.method+" /groups/{id}/"+path, compress(h.signedIn(h.inSpace(true, route.handle))))
+		mux.Handle(route.method+" /personal/"+path, compress(h.signedIn(h.inSpace(false, route.handle))))
+	}
+}
+
+// inSpace opens the group in the address, or the personal space.
+func (h *Handler) inSpace(isGroup bool, next expenseHandler) userHandler {
+	return func(w http.ResponseWriter, r *http.Request, user *domain.User) {
+		req := &expenseRequest{Request: r, user: user}
+
+		var groupID int64
+		if isGroup {
+			if groupID = parseID(r.PathValue("id")); groupID == 0 {
+				renderNotFound(w)
+				return
+			}
+			result, err := h.webService.OpenGroup(r.Context(), user, groupID)
+			if err != nil {
+				renderExpenseError(w, err)
+				return
+			}
+			req.group = result.Group
+		}
+
+		if value := r.PathValue("expense"); value != "" {
+			if req.id = parseID(value); req.id == 0 {
+				renderNotFound(w)
+				return
+			}
+		}
+
+		query := r.URL.Query()
+		view, ok := findView(query.Get(paramView))
+		if !ok || (view.IsGroupOnly && !isGroup) {
+			view.Key = defaultView
+		}
+		req.state = parseState(groupID, view.Key, query, h.now())
+		next(w, req)
+	}
+}
+
+func (h *Handler) newExpense(w http.ResponseWriter, r *expenseRequest) {
+	data := h.newExpenseForm(r)
+	data.Date = isoDay(r.state.Date)
+	if !r.state.HasDay || data.Date > data.MaxDate {
+		data.Date = data.MaxDate
+	}
+	render(w, http.StatusOK, pageExpense, data)
+}
+
+func (h *Handler) addExpense(w http.ResponseWriter, r *expenseRequest) {
+	h.saveNew(w, r, readForm(r.Request))
+}
+
+// quickAddExpense reads one line, such as "kopi 25rb". What it can't read is asked for in the full form.
+func (h *Handler) quickAddExpense(w http.ResponseWriter, r *expenseRequest) {
+	line := prediction.ParseExpenseLine(r.PostFormValue(fieldText), parseDay(r.PostFormValue(fieldDate)), h.now())
+	form := expenseForm{Description: line.Description, Date: line.Date}
+	if line.Amount > 0 {
+		form.Amount = groupDigits(line.Amount)
+	}
+	h.saveNew(w, r, form)
+}
+
+func (h *Handler) saveNew(w http.ResponseWriter, r *expenseRequest, form expenseForm) {
+	added, err := h.webService.AddExpense(r.Context(), r.user, r.group, form.input(), h.now())
+	if err != nil {
+		data := h.newExpenseForm(r)
+		renderExpenseForm(w, data, form, err)
+		return
+	}
+
+	// without the filter, which could hide the new expense
+	h.done(w, r, r.state.withoutFilter().withDay(startOfDay(added.TransactionDate)), notice{Kind: noticeAdded, ID: added.ID})
+}
+
+func (h *Handler) showExpense(w http.ResponseWriter, r *expenseRequest) {
+	result, err := h.webService.FindExpense(r.Context(), r.user, r.group, r.id)
+	if err != nil {
+		renderExpenseError(w, err)
+		return
+	}
+
+	expense := result.Expense
+	if !result.IsOwner {
+		e := newExpenseEntry(expense, people{reader: r.user, members: result.Members}, r.state)
+		data := h.newExpenseData(r)
+		data.Title = expense.Description
+		data.Entry = &e
+		data.DayText = dayLabel(expense.TransactionDate, h.now())
+		render(w, http.StatusOK, pageExpense, data)
+		return
+	}
+
+	data := h.editExpenseForm(r)
+	data.Description = expense.Description
+	data.Category = lookupCategory(expense.Category).String()
+	data.Date = isoDay(expense.TransactionDate)
+	if expense.Amount > 0 {
+		data.Amount = groupDigits(expense.Amount)
+	}
+	render(w, http.StatusOK, pageExpense, data)
+}
+
+func (h *Handler) updateExpense(w http.ResponseWriter, r *expenseRequest) {
+	form := readForm(r.Request)
+	if err := h.webService.UpdateExpense(r.Context(), r.user, r.group, r.id, form.input(), h.now()); err != nil {
+		renderExpenseForm(w, h.editExpenseForm(r), form, err)
+		return
+	}
+	h.done(w, r, r.state.withDay(form.Date), notice{Kind: noticeSaved, ID: r.id})
+}
+
+// moveExpense changes the day: from dragging in the calendar, or undoing that.
+func (h *Handler) moveExpense(w http.ResponseWriter, r *expenseRequest) {
+	date := parseDay(r.PostFormValue(fieldDate))
+	previous, err := h.webService.MoveExpense(r.Context(), r.user, r.group, r.id, date, h.now())
+	if err != nil {
+		renderExpenseError(w, err)
+		return
+	}
+	h.done(w, r, r.state.withDay(date), notice{Kind: noticeMoved, ID: r.id, From: isoDay(previous)})
+}
+
+func (h *Handler) deleteExpense(w http.ResponseWriter, r *expenseRequest) {
+	if err := h.webService.DeleteExpense(r.Context(), r.user, r.group, r.id); err != nil {
+		renderExpenseError(w, err)
+		return
+	}
+	h.done(w, r, r.state, notice{Kind: noticeDeleted, ID: r.id})
+}
+
+func (h *Handler) restoreExpense(w http.ResponseWriter, r *expenseRequest) {
+	restored, err := h.webService.UndoDeleteExpense(r.Context(), r.user, r.group, r.id)
+	if err != nil {
+		renderExpenseError(w, err)
+		return
+	}
+	h.done(w, r, r.state.withDay(startOfDay(restored.TransactionDate)), notice{Kind: noticeRestored, ID: r.id})
+}
+
+// done returns to the page the user came from, with a notice of what was done.
+func (h *Handler) done(w http.ResponseWriter, r *expenseRequest, s state, n notice) {
+	target := n.addTo(s)
+	if r.Header.Get(scriptHeader) != "" {
+		// the script opens the page itself, so it is only sent once
+		w.Header().Set("Location", target)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r.Request, target, http.StatusSeeOther)
+}
+
+func (h *Handler) newExpenseData(r *expenseRequest) expenseData {
+	data := expenseData{
+		Name:      personalName,
+		SpaceNote: "Personal. Only you can see it.",
+		CloseURL:  r.state.url(),
+	}
+	if r.group != nil {
+		data.Name = groupName(r.group)
+		data.SpaceNote = data.Name + ". Split equally between the members."
+	}
+	return data
+}
+
+func (h *Handler) newExpenseForm(r *expenseRequest) expenseData {
+	data := h.newExpenseData(r)
+	data.Title = "Add expense"
+	data.IsNew = true
+	data.Action = r.state.expenseURL("")
+	data.Categories = append([]categoryOption{{Label: "Choose for me"}}, categoryOptions...)
+	data.MaxDate = isoDay(h.now())
+	return data
+}
+
+func (h *Handler) editExpenseForm(r *expenseRequest) expenseData {
+	data := h.newExpenseData(r)
+	data.Title = "Edit expense"
+	data.Action = r.state.expenseURL(expensePath(r.id))
+	data.DeleteAction = r.state.expenseURL(expensePath(r.id) + "/delete")
+	data.Categories = categoryOptions
+	data.MaxDate = isoDay(h.now())
+	return data
+}
+
+// expenseForm is what was typed, kept as it is to show it again next to an error.
+type expenseForm struct {
+	Amount      string
+	Description string
+	Category    string
+	Date        time.Time // zero when it can't be read
+}
+
+func readForm(r *http.Request) expenseForm {
+	return expenseForm{
+		Amount:      r.PostFormValue(fieldAmount),
+		Description: r.PostFormValue(fieldDescription),
+		Category:    r.PostFormValue(fieldCategory),
+		Date:        parseDay(r.PostFormValue(fieldDate)),
+	}
+}
+
+func (f expenseForm) input() spaceuc.ExpenseInput {
+	amount, _ := prediction.ParseAmount(f.Amount) // 0 is refused
+	return spaceuc.ExpenseInput{
+		Description: f.Description,
+		Amount:      amount,
+		Category:    domain.Category(f.Category),
+		Date:        f.Date,
+	}
+}
+
+// renderExpenseForm shows the form again when a field is wrong, and an error page for anything else.
+func renderExpenseForm(w http.ResponseWriter, data expenseData, form expenseForm, err error) {
+	switch {
+	case errors.Is(err, constant.ErrInvalidTransactionAmount):
+		data.ErrorField, data.Error = fieldAmount, "Enter an amount up to Rp10 billion, like 45.000 or 45rb."
+	case errors.Is(err, constant.ErrInvalidDescription):
+		data.ErrorField, data.Error = fieldDescription, "Say what it was for, in up to 100 characters."
+	case errors.Is(err, constant.ErrFutureTransactionDate):
+		data.ErrorField, data.Error = fieldDate, "The date can't be in the future."
+	case errors.Is(err, constant.ErrUnclearTransactionDate):
+		data.ErrorField, data.Error = fieldDate, "Choose a date."
+	default:
+		renderExpenseError(w, err)
+		return
+	}
+
+	data.Amount, data.Description, data.Category = form.Amount, form.Description, form.Category
+	if !form.Date.IsZero() {
+		data.Date = isoDay(form.Date)
+	}
+	render(w, http.StatusUnprocessableEntity, pageExpense, data)
+}
+
+func renderExpenseError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, constant.ErrTransactionNotFound), errors.Is(err, constant.ErrGroupNotFound):
+		renderNotFound(w)
+	case errors.Is(err, constant.ErrNotTransactionOwner):
+		render(w, http.StatusForbidden, pageMessage, messageData{
+			Title: "This isn't your expense",
+			Text:  "Only the person who added an expense can change it.",
+		})
+	case errors.Is(err, constant.ErrInvalidRequest), errors.Is(err, constant.ErrFutureTransactionDate), errors.Is(err, constant.ErrUnclearTransactionDate):
+		render(w, http.StatusBadRequest, pageMessage, messageData{
+			Title: "That can't be saved",
+			Text:  "Nothing was changed. Go back and try again.",
+		})
+	default:
+		util.LogError("change web expense failed", err)
+		renderInternalError(w)
+	}
+}
+
+const (
+	noticeAdded    = "added"
+	noticeSaved    = "saved"
+	noticeMoved    = "moved"
+	noticeDeleted  = "deleted"
+	noticeRestored = "restored"
+
+	paramNotice     = "done"
+	paramNoticeID   = "id"
+	paramNoticeFrom = "from"
+)
+
+type (
+	// notice says what was just done. It travels in the address, so it holds no text: only what is needed to write it.
+	notice struct {
+		Kind string
+		ID   int64
+		From string // moved: the day it was on
+	}
+
+	noticeData struct {
+		Text       string
+		UndoAction string // empty when it can't be undone
+		UndoDate   string
+	}
+)
+
+func (n notice) addTo(s state) string {
+	values := s.values()
+	values.Set(paramNotice, n.Kind)
+	values.Set(paramNoticeID, strconv.FormatInt(n.ID, 10))
+	if n.From != "" {
+		values.Set(paramNoticeFrom, n.From)
+	}
+	target := spacePath(s.GroupID, s.View) + "?" + values.Encode()
+	if s.View == viewTransactions && n.Kind != noticeDeleted {
+		target += "#" + entryAnchor(n.ID)
+	}
+	return target
+}
+
+// newNotice reads the notice in the address. It returns nil when there is none, or when it isn't about an expense of the reader.
+func (h *Handler) newNotice(ctx context.Context, req *spaceRequest, values url.Values) *noticeData {
+	id := parseID(values.Get(paramNoticeID))
+	if id == 0 {
+		return nil
+	}
+	path := expensePath(id)
+	if values.Get(paramNotice) == noticeDeleted {
+		return &noticeData{Text: "Expense deleted", UndoAction: req.state.expenseURL(path + "/restore")}
+	}
+
+	var data noticeData
+	switch values.Get(paramNotice) {
+	case noticeAdded, noticeMoved:
+		result, err := h.webService.FindExpense(ctx, req.user, req.group, id)
+		if err != nil || !result.IsOwner {
+			return nil
+		}
+		if values.Get(paramNotice) == noticeAdded {
+			data.Text = "Added " + result.Expense.Description + " as " + lookOf(result.Expense.Category).Label
+			break
+		}
+		data.Text = "Moved to " + dateLabel(result.Expense.TransactionDate, req.today)
+		if from := parseDay(values.Get(paramNoticeFrom)); !from.IsZero() && isoDay(from) != isoDay(result.Expense.TransactionDate) {
+			data.UndoAction, data.UndoDate = req.state.expenseURL(path+"/move"), isoDay(from)
+		}
+	case noticeSaved:
+		data.Text = "Changes saved"
+	case noticeRestored:
+		data.Text = "Expense restored"
+	default:
+		return nil
+	}
+	return &data
+}
+
+func expensePath(id int64) string {
+	return "/" + strconv.FormatInt(id, 10)
+}
+
+func entryAnchor(id int64) string {
+	return "expense-" + strconv.FormatInt(id, 10)
+}
+
+// parseDay returns the zero time for anything that is not a day.
+func parseDay(value string) time.Time {
+	day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(value), util.Jakarta)
+	if err != nil {
+		return time.Time{}
+	}
+	return day
+}

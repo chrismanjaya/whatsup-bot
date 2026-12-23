@@ -19,6 +19,7 @@ const (
 	paramHideCategory = "hide_category"
 	paramSearch       = "q"
 	paramBefore       = "before"
+	paramView         = "view" // the page an expense was opened from
 
 	monthLayout    = "2006-01"
 	maxSearchRunes = 100
@@ -92,6 +93,13 @@ func (s state) values() url.Values {
 
 func (s state) url() string {
 	return spacePath(s.GroupID, s.View) + "?" + s.values().Encode()
+}
+
+// expenseURL is an address under the expenses of the space. It carries the state, to return to the same page.
+func (s state) expenseURL(path string) string {
+	values := s.values()
+	values.Set(paramView, s.View)
+	return spacePath(s.GroupID, expensesPath) + path + "?" + values.Encode()
 }
 
 func (s state) withView(view string) state {

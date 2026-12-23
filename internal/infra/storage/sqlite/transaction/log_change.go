@@ -25,7 +25,7 @@ type snapshot struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
-// logChange runs change on one transaction and saves the matching event in the same database transaction. change returns the ID it touched; transactionID is ignored for an add, which has no ID yet. Nothing is logged when the row ends up unchanged.
+// logChange runs change on one transaction and saves the matching event in the same database transaction. change returns the ID it touched; transactionID is ignored for an add, which has no ID yet. A restore needs the row to be gone; every other change needs it to exist. Nothing is logged when the row ends up unchanged.
 func (r *Repository) logChange(ctx context.Context, action domain.EventAction, transactionID int64, change func(tx *sql.Tx) (int64, error)) (int64, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -39,7 +39,7 @@ func (r *Repository) logChange(ctx context.Context, action domain.EventAction, t
 		if before, err = findByID(ctx, tx, transactionID); err != nil {
 			return 0, err
 		}
-		if before == nil {
+		if (before == nil) != (action == domain.EventActionRestore) {
 			return 0, util.Wrap(constant.ErrTransactionNotFound, "transaction not found")
 		}
 	}

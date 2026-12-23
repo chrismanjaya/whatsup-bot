@@ -18,7 +18,7 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 | Paging | Reply to the `PAGE n/N` message: `next` / `lanjut`, `prev` / `kembali` | |
 | Group split | `split` in a group chat | This month's expenses per member, plus the running balance. |
 | Settle up | `settle`, `settle 150rb`, `settle all` or `lunas`, `settle 150rb from @name`, in a group chat | Shows or records payments between members, without AI. Reply to the confirmation with a new amount or `delete`; only the person who recorded it can. |
-| Website | `web`, `web logout` | Calendar, transactions, balance and history of your groups, plus your private expenses under Personal. `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
+| Website | `web`, `web logout` | Calendar, transactions, balance and history of your groups, plus your private expenses under Personal. Add, change, move and delete your own expenses there too. `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
 | Persona replies | Automatic | Errors and quips come from Frankie's message pools, without repeating the last variant. |
 
 Supported categories (single source of truth: `internal/domain/category.go`): food, groceries, household supplies, medicine, health, electronics, fashion, hobby, entertainment, transport, utilities, education, housing, tax, insurance, debt, salary, investment, gift, transfer, other.
@@ -46,7 +46,8 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │   transaction (record, amend) · settlement (balance, split, record) │
 │   report (summary, detail)                                          │
 │   user (register, validate) · group (validate, open)                │
-│   space (month, balance and history of a group or Personal, on web) │
+│   space (read a group or Personal, change expenses, on web)         │
+│   category (pick one for an expense added on web)                   │
 │   websession (sign-in links, sessions)                              │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
 ├─────────────────────────────────────────────────────────────────────┤
@@ -104,7 +105,7 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `GEMINI_API_KEY` | yes | — | Gemini API key. Never commit it. |
+| `GEMINI_API_KEY` | yes | — | Gemini API key. Never commit it. Optional for `cmd/web`, which uses it to pick categories. |
 | `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Lite-tier models have far higher free quotas than Flash. |
 | `WEB_URL` | no | — | Public address of the website, like `https://app.example.com`. Until it is set, `web` replies that the website isn't ready. |
 | `WEB_ADDR` | no | `127.0.0.1:8081` | Where `cmd/web` listens. |
@@ -171,6 +172,7 @@ Defined in `internal/constant/error.go`. Users see a Frankie message chosen by c
 | 10001 | `ErrTransactionNotFound` | Replied-to transaction not found |
 | 10002 | `ErrUnclearTransactionDate` | Date could not be resolved |
 | 10003 | `ErrInvalidTransactionType` | Neither income nor expense |
+| 10008 | `ErrInvalidDescription` | Website: description empty or over 100 characters |
 | 40001 | `ErrSettlementNotFound` | Replied-to settlement not found |
 | 40002 | `ErrNothingToSettle` | Nobody owes anything there |
 | 40003 | `ErrUnclearSettlementMember` | More than one member it could be |
@@ -230,7 +232,7 @@ One-time setup:
 
 There are no passwords. `web` creates a sign-in link that works once, for 10 minutes. Opening it only shows a **Sign in** button, and the button spends the link, so a link preview can't use it up. The browser then keeps a session cookie for 30 days. Only hashes of both tokens are stored. In a group, the link goes to the sender in private, because whoever opens it is signed in as them.
 
-The website is read-only for now. It shows one space at a time:
+The website shows one space at a time:
 
 | Address | Shows |
 |---|---|
@@ -238,6 +240,10 @@ The website is read-only for now. It shows one space at a time:
 | `/personal/calendar`, `/transactions`, `/history` | What the signed-in user recorded in a private chat. The address holds no user. These expenses never show in a group and never count in a balance |
 
 `?date=2026-12` or `?date=2026-12-22` picks the month or day, `hide_member`, `hide_category` and `q` filter it. Income isn't shown. Pages load one month at a time and are compressed, because the VM's free outgoing traffic is limited.
+
+**Changing expenses.** The forms post to `/groups/{id}/expenses` or `/personal/expenses`. Only the person who recorded an expense can change it; the usecases in `internal/usecase/space` check that and the membership on every request. Changes follow the same rules as in WhatsApp and are saved in `events`, which is also what undoing a delete reads. They aren't posted in the WhatsApp group. Settlements can't be changed on the website yet.
+
+**Category.** An expense added without one gets the category its owner last used for the same description. If there is none, Gemini picks it, with at most 4 calls a minute and 5 seconds of waiting. Otherwise it becomes `other`. The unit reads `GEMINI_API_KEY` from `~/whatsup-bot.env`, like the bot.
 
 ### MCP access
 

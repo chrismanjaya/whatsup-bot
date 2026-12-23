@@ -19,6 +19,8 @@ const (
 type (
 	calendarData struct {
 		Summary summaryData
+		Quick   quickData
+		LastDay string // yyyy-mm-dd: an entry can't be moved past it
 		Cells   []cellData
 		Days    []dayData // every day of the month; only the selected one shows
 	}
@@ -28,6 +30,13 @@ type (
 		Label  string
 		Amount string
 		Tone   string // "owe", "gain" or empty
+	}
+
+	// quickData is the field that adds an expense to the selected day in one line.
+	quickData struct {
+		Action   string
+		Date     string
+		IsHidden bool // the selected day is in the future
 	}
 
 	cellData struct {
@@ -58,6 +67,7 @@ type (
 		Entries    []entry
 		EmptyText  string
 		IsSelected bool
+		IsFuture   bool
 	}
 
 	miniData struct {
@@ -112,7 +122,11 @@ func newCalendarData(entries []entry, s state, today time.Time, summary summaryD
 		byDay[e.Day] = append(byDay[e.Day], e)
 	}
 
-	data := calendarData{Summary: summary}
+	data := calendarData{
+		Summary: summary,
+		Quick:   quickData{Action: s.expenseURL("/quick"), Date: isoDay(s.Date), IsHidden: isoDay(s.Date) > isoDay(today)},
+		LastDay: isoDay(today),
+	}
 	for _, link := range newDateLinks(s, today) {
 		day, _ := time.Parse(time.DateOnly, link.ID)
 		data.Cells = append(data.Cells, newCellData(link, day, byDay[link.ID], today))
@@ -162,13 +176,14 @@ func newDayData(link dateLink, day time.Time, entries []entry, s state, today ti
 		Title:      dayLabel(day, today),
 		Entries:    entries,
 		IsSelected: link.IsSelected,
+		IsFuture:   link.ID > isoDay(today),
 	}
 	if total, count := sumExpenses(entries); count > 0 {
 		data.Total = rupiah(total)
 	}
 
 	switch {
-	case link.ID > isoDay(today):
+	case data.IsFuture:
 		data.EmptyText = "This day is in the future."
 	case s.filterCount() > 0:
 		data.EmptyText = "Nothing matches the filter."

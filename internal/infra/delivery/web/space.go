@@ -113,6 +113,7 @@ func (h *Handler) space(w http.ResponseWriter, r *http.Request, user *domain.Use
 	data := newSpaceData(user, group, result.Groups, view, req.state, req.today)
 	data.Filter = req.filter
 	data.Content = content
+	data.Notice = h.newNotice(r.Context(), &req, r.URL.Query())
 	render(w, http.StatusOK, view.Page, data)
 }
 
@@ -214,6 +215,7 @@ func newSpaceData(user *domain.User, group *domain.Group, groups []*domain.Group
 		HasNoGroup: len(groups) == 0,
 		View:       view,
 		Heading:    view.Label,
+		AddURL:     s.expenseURL("/new"),
 		Mini:       newMiniData(s, today),
 	}
 	if group != nil {

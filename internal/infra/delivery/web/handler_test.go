@@ -24,9 +24,11 @@ import (
 	transactionrepo "whatsupbot/internal/infra/storage/sqlite/transaction"
 	userrepo "whatsupbot/internal/infra/storage/sqlite/user"
 	websessionrepo "whatsupbot/internal/infra/storage/sqlite/websession"
+	categoryuc "whatsupbot/internal/usecase/category"
 	groupuc "whatsupbot/internal/usecase/group"
 	settlementuc "whatsupbot/internal/usecase/settlement"
 	spaceuc "whatsupbot/internal/usecase/space"
+	transactionuc "whatsupbot/internal/usecase/transaction"
 	websessionuc "whatsupbot/internal/usecase/websession"
 	"whatsupbot/internal/util"
 )
@@ -71,7 +73,11 @@ func newSite(t *testing.T) *site {
 	settlements := settlementrepo.NewRepo(db, domain.EventSourceWhatsApp)
 	transactions := transactionrepo.NewRepo(db, domain.EventSourceWhatsApp)
 	balance := settlementuc.NewGetBalance(groups, settlements, transactions)
-	spaces := spaceuc.NewModule(eventrepo.NewRepo(db), groups, settlements, transactions, balance)
+	recording := transactionuc.NewModule(transactions)
+	spaces := spaceuc.NewModule(
+		eventrepo.NewRepo(db), groups, settlements, transactions, balance,
+		categoryuc.NewModule(transactions, nil).SuggestUsecase(), recording.RecordUsecase(), recording.AmendUsecase(),
+	)
 	handler := NewHandler(Config{}, service.NewWeb(
 		sessions.FindLoginUsecase(),
 		sessions.LoginUsecase(),
@@ -81,6 +87,10 @@ func newSite(t *testing.T) *site {
 		spaces.GetEntriesUsecase(),
 		spaces.GetBalanceUsecase(),
 		spaces.GetHistoryUsecase(),
+		spaces.FindExpenseUsecase(),
+		spaces.AddExpenseUsecase(),
+		spaces.UpdateExpenseUsecase(),
+		spaces.DeleteExpenseUsecase(),
 	))
 	handler.now = func() time.Time { return today }
 	server.Config = handler.server

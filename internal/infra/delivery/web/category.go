@@ -40,6 +40,23 @@ var (
 	}
 )
 
+// categoryOptions are the choices in the expense form, in the order of domain.AllCategories.
+var categoryOptions = func() []categoryOption {
+	options := make([]categoryOption, 0, len(domain.AllCategories))
+	for _, category := range domain.AllCategories {
+		options = append(options, categoryOption{Value: category.String(), Label: lookOf(category).Label})
+	}
+	return options
+}()
+
+// lookupCategory returns Other for a category this version doesn't know, so the form always has one selected.
+func lookupCategory(category domain.Category) domain.Category {
+	if category.Valid() {
+		return category
+	}
+	return domain.CategoryOther
+}
+
 // lookOf falls back to Other for a category this version doesn't know.
 func lookOf(category domain.Category) look {
 	if result, ok := categoryLooks[category]; ok {

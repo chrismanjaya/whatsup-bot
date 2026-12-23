@@ -20,17 +20,29 @@
   --bar: 64px; /* height of the top bar, for what sticks below it */
 }
 
-/* category colours. They are pale, so text and icons on them are dark */
-.tone-cream { --tone: #f3dfcd; }
-.tone-olive { --tone: #c1c39d; }
-.tone-orange { --tone: #faaf6f; }
-.tone-pink { --tone: #f3b2a6; }
-.tone-blue { --tone: #bec8d3; }
-.tone-purple { --tone: #aca0bd; }
-.tone-clay { --tone: #e5a082; }
-.tone-yellow { --tone: #edc483; }
-.tone-sage { --tone: #b5bfb6; }
-.tone-tan { --tone: #e1b9a1; }
+/* category colours, all different. They are light, so text and icons on them are dark */
+.tone-food { --tone: #faaf6f; }
+.tone-groceries { --tone: #bcc46a; }
+.tone-household { --tone: #b5bfb6; }
+.tone-medicine { --tone: #f3b2a6; }
+.tone-health { --tone: #e8838a; }
+.tone-electronics { --tone: #8fb4e0; }
+.tone-fashion { --tone: #e3a3cf; }
+.tone-hobby { --tone: #cdb8ee; }
+.tone-entertainment { --tone: #a08fc4; }
+.tone-transport { --tone: #bccbdc; }
+.tone-utilities { --tone: #f2d264; }
+.tone-education { --tone: #7fc4cf; }
+.tone-housing { --tone: #d98b66; }
+.tone-tax { --tone: #b7a08c; }
+.tone-insurance { --tone: #86b89a; }
+.tone-debt { --tone: #c98ba3; }
+.tone-salary { --tone: #86d69c; }
+.tone-investment { --tone: #a3a45c; }
+.tone-gift { --tone: #f5c3da; }
+.tone-transfer { --tone: #b9e3d6; }
+.tone-other { --tone: #f3dfcd; }
+.tone-settlement { --tone: #a6a9ae; }
 
 /* member colours, with white text */
 .person-0 { --tone: #0b57d0; }
@@ -240,9 +252,15 @@ a.row.is-mine:hover, a.row.is-mine:target { background: rgba(46, 160, 110, .16);
 [aria-busy] { cursor: progress; }
 form[aria-busy] button { opacity: .55; }
 dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 24px; background: var(--form); color: inherit; box-shadow: 0 16px 48px rgba(31, 31, 31, .24); }
-dialog::backdrop { background: rgba(31, 31, 31, .36); }
+dialog::backdrop { background: rgba(31, 31, 31, .16); } /* light, to read the page while the window is moved */
 .sheet { width: 100%; max-width: 440px; padding: 16px 24px 24px; border-radius: 24px; background: var(--form); overflow-wrap: anywhere; }
 .sheet header { margin-right: -12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet h1 { flex: 1; }
+/* the bar at the top of a window moves it */
+.grip { flex: none; color: var(--muted); display: grid; }
+.drag-bar { cursor: move; touch-action: none; user-select: none; transition: background-color .2s; }
+.drag-bar:hover, .drag-bar.is-dragging { background: var(--fill); }
+dialog .drag-bar { margin: -16px -24px 8px; padding: 6px 12px 6px 24px; }
 .sheet h1 { font-size: 20px; }
 .sheet form { margin-top: 12px; display: flex; flex-direction: column; gap: 16px; }
 .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -281,7 +299,10 @@ dialog::backdrop { background: rgba(31, 31, 31, .36); }
 .date-days button.is-today, .date-days button.is-today:hover { background: var(--primary); color: #ffffff; }
 .date-days button.is-today[aria-current] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary); }
 .date-pop button:disabled { color: #a9adb1; cursor: default; }
-.quick-pop { width: 340px; padding: 20px 24px; border-radius: 20px; }
+.quick-pop { width: 340px; padding: 0 24px 20px; border-radius: 20px; }
+.quick-pop header { margin: 0 -24px 8px; padding: 4px 8px 4px 24px; display: flex; align-items: center; justify-content: space-between; }
+.quick-pop .round { width: 40px; height: 40px; padding: 0; border: 0; background: transparent; }
+.quick-pop .round:hover { background: var(--hover); }
 .quick-pop input { width: 100%; height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: transparent; font: inherit; font-size: 22px; }
 .quick-pop input:focus { border-bottom-color: var(--primary); box-shadow: 0 1px var(--primary); }
 .quick-pop p { margin: 14px 0; color: var(--muted); font-size: 14px; }
@@ -384,6 +405,10 @@ dialog::backdrop { background: rgba(31, 31, 31, .36); }
   .fab { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
   .toast:not(dialog *) { left: 16px; right: 84px; max-width: none; transform: none; justify-content: space-between; }
+  .grip { display: none; }
+  .drag-bar { cursor: auto; touch-action: auto; }
+  .drag-bar:hover { background: transparent; }
+  dialog::backdrop { background: rgba(31, 31, 31, .36); }
   dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 24px 24px 0 0; }
   dialog .sheet { max-width: none; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 
@@ -416,5 +441,8 @@ dialog::backdrop { background: rgba(31, 31, 31, .36); }
   dialog[open], .toast, .quick-pop:popover-open { animation: rise .25s cubic-bezier(.05, .7, .1, 1); }
   .menu[open] .menu-panel { transform-origin: top; animation: drop .18s cubic-bezier(.05, .7, .1, 1); }
 }
+/* a thin bar at the top while the next page is on its way */
+.is-loading::before { content: ''; position: fixed; z-index: 40; top: 0; left: 0; width: 100%; height: 3px; background: var(--primary); transform-origin: left; animation: load 8s cubic-bezier(.1, .7, .2, 1) both; }
+@keyframes load { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
 @keyframes rise { from { opacity: 0; translate: 0 32px; } }
 @keyframes drop { from { opacity: 0; transform: scaleY(.9); } }

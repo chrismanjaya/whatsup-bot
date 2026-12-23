@@ -17,13 +17,22 @@ import (
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/infra/service"
 	"whatsupbot/internal/infra/storage/sqlite"
+	eventrepo "whatsupbot/internal/infra/storage/sqlite/event"
 	grouprepo "whatsupbot/internal/infra/storage/sqlite/group"
 	logintokenrepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
+	settlementrepo "whatsupbot/internal/infra/storage/sqlite/settlement"
+	transactionrepo "whatsupbot/internal/infra/storage/sqlite/transaction"
 	userrepo "whatsupbot/internal/infra/storage/sqlite/user"
 	websessionrepo "whatsupbot/internal/infra/storage/sqlite/websession"
 	groupuc "whatsupbot/internal/usecase/group"
+	settlementuc "whatsupbot/internal/usecase/settlement"
+	spaceuc "whatsupbot/internal/usecase/space"
 	websessionuc "whatsupbot/internal/usecase/websession"
+	"whatsupbot/internal/util"
 )
+
+// today is the site's clock: a Tuesday, just after midnight in Jakarta and still Monday in UTC.
+var today = time.Date(2026, 12, 22, 0, 30, 0, 0, util.Jakarta)
 
 // site is the website on a real database: alice (1) is in Home (1) and Trip (2), bob (2) only in Trip, carol (3) in no group. Office (3) is empty.
 type site struct {
@@ -31,6 +40,10 @@ type site struct {
 	db       *sql.DB
 	url      string
 	sessions *websessionuc.Module
+
+	settlements  *settlementrepo.Repository
+	transactions *transactionrepo.Repository
+	balance      *settlementuc.GetBalance
 }
 
 func newSite(t *testing.T) *site {
@@ -55,18 +68,29 @@ func newSite(t *testing.T) *site {
 
 	users, groups := userrepo.NewRepo(db), grouprepo.NewRepo(db)
 	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(db), websessionrepo.NewRepo(db), users, siteURL)
+	settlements := settlementrepo.NewRepo(db, domain.EventSourceWhatsApp)
+	transactions := transactionrepo.NewRepo(db, domain.EventSourceWhatsApp)
+	balance := settlementuc.NewGetBalance(groups, settlements, transactions)
+	spaces := spaceuc.NewModule(eventrepo.NewRepo(db), groups, settlements, transactions, balance)
 	handler := NewHandler(Config{}, service.NewWeb(
 		sessions.FindLoginUsecase(),
 		sessions.LoginUsecase(),
 		sessions.AuthenticateUsecase(),
 		sessions.LogoutUsecase(),
 		groupuc.NewModule(groups, users).OpenUsecase(),
+		spaces.GetEntriesUsecase(),
+		spaces.GetBalanceUsecase(),
+		spaces.GetHistoryUsecase(),
 	))
+	handler.now = func() time.Time { return today }
 	server.Config = handler.server
 	server.Start()
 	t.Cleanup(server.Close)
 
-	return &site{t: t, db: db, url: siteURL, sessions: sessions}
+	return &site{
+		t: t, db: db, url: siteURL, sessions: sessions,
+		settlements: settlements, transactions: transactions, balance: balance,
+	}
 }
 
 func (s *site) link(userID, groupID int64) string {
@@ -241,7 +265,7 @@ func TestGroupAccess(t *testing.T) {
 	bob := s.signIn(2, 0)
 
 	for _, view := range views {
-		status, _, body := bob.get(s.url + groupPath(2, view.Key))
+		status, _, body := bob.get(s.url + spacePath(2, view.Key))
 		expect(t, view.Key, status, http.StatusOK, body, view.Label, `aria-current="page"`, "&lt;b&gt;Bob&lt;/b&gt;")
 	}
 
@@ -255,8 +279,11 @@ func TestGroupAccess(t *testing.T) {
 		}
 	}
 
-	status, _, body := s.signIn(3, 0).get(s.url)
+	status, path, body := s.signIn(3, 0).get(s.url)
 	expect(t, "no group", status, http.StatusOK, body, "not in a group yet")
+	if path != "/personal/calendar" {
+		t.Fatalf("without a group, landed on %s", path)
+	}
 }
 
 func TestRejectsFormsFromOtherSites(t *testing.T) {

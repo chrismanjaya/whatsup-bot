@@ -2,6 +2,7 @@ package settlement
 
 import (
 	"context"
+	"slices"
 	"time"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
@@ -45,8 +46,13 @@ type (
 
 	MemberBalance struct {
 		User *domain.User
-		// Amount is negative when the member still has to pay, positive when they get money back.
+		// Amount is negative when the member still has to pay, positive when they get money back. It is Paid - Share + SettlementsPaid - SettlementsReceived.
 		Amount int64
+
+		Paid                int64 // expenses the member paid for
+		Share               int64 // the member's part of every expense
+		SettlementsPaid     int64
+		SettlementsReceived int64
 	}
 
 	Transfer struct {
@@ -94,9 +100,10 @@ func (uc *GetBalance) Execute(ctx context.Context, group *domain.Group) (*Balanc
 
 // calculate divides each expense equally between the members who share it, then applies the settlements. The amounts always sum to exactly zero.
 func calculate(members []*domain.GroupMember, expenses []*domain.Transaction, settlements []*domain.Settlement) *Balance {
-	amounts := make([]int64, len(members))
+	results := make([]MemberBalance, len(members))
 	position := make(map[int64]int, len(members))
 	for i, member := range members {
+		results[i].User = member.User
 		position[member.User.ID] = i
 	}
 
@@ -106,19 +113,9 @@ func calculate(members []*domain.GroupMember, expenses []*domain.Transaction, se
 			continue
 		}
 
-		// everyone who was in the split by then shares it; the payer always does
-		var sharers []int
-		for i, member := range members {
-			if i != payer && isSharing(member, expense.TransactionDate) {
-				sharers = append(sharers, i)
-			}
-		}
-
-		// the payer absorbs the remainder of an uneven split
-		share := expense.Amount / int64(len(sharers)+1)
-		for _, i := range sharers {
-			amounts[i] -= share
-			amounts[payer] += share
+		results[payer].Paid += expense.Amount
+		for i, share := range Shares(members, expense) {
+			results[i].Share += share
 		}
 	}
 
@@ -128,14 +125,18 @@ func calculate(members []*domain.GroupMember, expenses []*domain.Transaction, se
 		if !isFromMember || !isToMember {
 			continue
 		}
-		amounts[from] += settlement.Amount
-		amounts[to] -= settlement.Amount
+		results[from].SettlementsPaid += settlement.Amount
+		results[to].SettlementsReceived += settlement.Amount
 	}
 
-	balance := &Balance{Members: make([]MemberBalance, 0, len(members))}
-	for i, member := range members {
-		balance.Members = append(balance.Members, MemberBalance{User: member.User, Amount: amounts[i]})
+	amounts := make([]int64, len(members))
+	for i := range results {
+		result := &results[i]
+		result.Amount = result.Paid - result.Share + result.SettlementsPaid - result.SettlementsReceived
+		amounts[i] = result.Amount
 	}
+
+	balance := &Balance{Members: results}
 	for _, t := range settle(amounts) {
 		balance.Transfers = append(balance.Transfers, Transfer{
 			From:   members[t.from].User,
@@ -144,6 +145,29 @@ func calculate(members []*domain.GroupMember, expenses []*domain.Transaction, se
 		})
 	}
 	return balance
+}
+
+// Shares returns each member's part of the expense, in the order of members. Everyone who was in the split by then shares it equally; the payer always does, and absorbs the remainder of an uneven split. An expense paid by someone outside the group is not shared: every part is zero.
+func Shares(members []*domain.GroupMember, expense *domain.Transaction) []int64 {
+	shares := make([]int64, len(members))
+	payer := slices.IndexFunc(members, func(member *domain.GroupMember) bool { return member.User.ID == expense.UserID })
+	if payer < 0 {
+		return shares
+	}
+
+	var sharers []int
+	for i, member := range members {
+		if i != payer && isSharing(member, expense.TransactionDate) {
+			sharers = append(sharers, i)
+		}
+	}
+
+	share := expense.Amount / int64(len(sharers)+1)
+	for _, i := range sharers {
+		shares[i] = share
+	}
+	shares[payer] = expense.Amount - share*int64(len(sharers))
+	return shares
 }
 
 // isSharing reports whether member shares an expense made on date: from the calendar day they joined the split on.

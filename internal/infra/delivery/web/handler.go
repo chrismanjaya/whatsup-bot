@@ -29,6 +29,7 @@ type (
 		server     *http.Server
 		webService *service.Web
 		isSecure   bool
+		now        func() time.Time
 	}
 
 	Config struct {
@@ -41,19 +42,22 @@ func NewHandler(cfg Config, webService *service.Web) *Handler {
 	h := &Handler{
 		webService: webService,
 		isSecure:   cfg.IsSecure,
+		now:        time.Now,
 	}
 
 	limiter := newRateLimiter(loginLimit, loginWindow)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.Handle("GET /static/", staticHandler())
+	mux.Handle("GET /static/", compress(staticHandler()))
 	mux.HandleFunc("GET /login/{token}", limiter.wrap(h.showLogin))
 	mux.HandleFunc("POST /login", limiter.wrap(h.login))
 	mux.HandleFunc("POST /logout", h.logout)
 	mux.HandleFunc("GET /{$}", h.signedIn(h.home))
 	mux.HandleFunc("GET /groups/{id}", h.signedIn(h.group))
-	mux.HandleFunc("GET /groups/{id}/{view}", h.signedIn(h.group))
+	mux.Handle("GET /groups/{id}/{view}", compress(h.signedIn(h.group)))
+	mux.HandleFunc("GET /personal", h.signedIn(h.personal))
+	mux.Handle("GET /personal/{view}", compress(h.signedIn(h.personal)))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { renderNotFound(w) })
 
 	// rejects forms sent from other websites

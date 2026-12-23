@@ -1,0 +1,30 @@
+{{define "view"}}
+{{with .Content}}
+<div class="balance">
+  <section class="tile">
+    {{range .Transfers}}<p class="transfer {{.Tone}}"><span>{{.Text}}</span><strong>{{.Amount}}</strong></p>
+    {{else}}<p class="settled">Everyone is settled up</p>{{end}}
+    <p class="note">{{.Note}}</p>
+    {{if .Transfers}}<p class="note">After paying, send <code>settle</code> in your WhatsApp group to record it.</p>{{end}}
+  </section>
+  <section class="tile">
+    <h2>How your balance adds up</h2>
+    <dl class="sums">{{range .Lines}}<div{{if .IsTotal}} class="total"{{end}}><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+  </section>
+  <section class="tile">
+    <h2>Spent in {{.MonthName}}</h2>
+    <p class="month-total">{{.MonthTotal}}</p>
+    <p class="note">{{.Comparison}}</p>
+    <svg class="stack" aria-hidden="true" width="100%" height="10">{{range .Payers}}<rect class="person-{{.Color}}" x="{{printf "%.2f" .Start}}%" width="{{printf "%.2f" .Width}}%" height="10"/>{{end}}</svg>
+    {{range .Payers}}<p class="payer">{{template "person" .}}<span>{{.Name}} paid</span><span>{{.Amount}}</span></p>{{end}}
+    <p class="payer share"><span>Your share</span><span>{{.Share}}</span></p>
+  </section>
+  <section class="tile">
+    <h2>By category</h2>
+    {{range .Categories}}
+    <div class="category"><p><span>{{.Label}}</span><span>{{.Amount}}</span></p><svg aria-hidden="true" width="100%" height="6"><rect class="tone-{{.Tone}}" width="{{printf "%.2f" .Width}}%" height="6" rx="3"/></svg></div>
+    {{else}}<p class="note">Nothing spent this month.</p>{{end}}
+  </section>
+</div>
+{{end}}
+{{end}}

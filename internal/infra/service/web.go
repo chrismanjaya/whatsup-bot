@@ -4,6 +4,8 @@ import (
 	"context"
 	"whatsupbot/internal/domain"
 	groupuc "whatsupbot/internal/usecase/group"
+	settlementuc "whatsupbot/internal/usecase/settlement"
+	spaceuc "whatsupbot/internal/usecase/space"
 	websessionuc "whatsupbot/internal/usecase/websession"
 )
 
@@ -16,6 +18,11 @@ type Web struct {
 
 	// group usecase
 	openGroup *groupuc.Open
+
+	// space usecase
+	getEntries *spaceuc.GetEntries
+	getBalance *spaceuc.GetBalance
+	getHistory *spaceuc.GetHistory
 }
 
 func NewWeb(
@@ -24,6 +31,9 @@ func NewWeb(
 	authenticate *websessionuc.Authenticate,
 	logout *websessionuc.Logout,
 	openGroup *groupuc.Open,
+	getEntries *spaceuc.GetEntries,
+	getBalance *spaceuc.GetBalance,
+	getHistory *spaceuc.GetHistory,
 ) *Web {
 	return &Web{
 		findLogin:    findLogin,
@@ -31,6 +41,9 @@ func NewWeb(
 		authenticate: authenticate,
 		logout:       logout,
 		openGroup:    openGroup,
+		getEntries:   getEntries,
+		getBalance:   getBalance,
+		getHistory:   getHistory,
 	}
 }
 
@@ -55,4 +68,18 @@ func (s *Web) Logout(ctx context.Context, sessionToken string) error {
 
 func (s *Web) OpenGroup(ctx context.Context, user *domain.User, groupID int64) (*groupuc.OpenResult, error) {
 	return s.openGroup.Execute(ctx, user, groupID)
+}
+
+// GetEntries lists expenses and settlements in the group, or the user's private expenses when group is nil.
+func (s *Web) GetEntries(ctx context.Context, user *domain.User, group *domain.Group, period domain.TransactionPeriod) (*spaceuc.EntriesResult, error) {
+	return s.getEntries.Execute(ctx, user, group, period)
+}
+
+func (s *Web) GetBalance(ctx context.Context, user *domain.User, group *domain.Group) (*settlementuc.Balance, error) {
+	return s.getBalance.Execute(ctx, user, group)
+}
+
+// GetHistory lists the changes older than beforeID in the group, or the user's private ones when group is nil.
+func (s *Web) GetHistory(ctx context.Context, user *domain.User, group *domain.Group, beforeID int64) (*spaceuc.HistoryResult, error) {
+	return s.getHistory.Execute(ctx, user, group, beforeID)
 }

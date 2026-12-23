@@ -1,0 +1,81 @@
+{{define "title"}}{{.View.Label}} · {{.Name}}{{end}}
+
+{{define "icon"}}<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="{{.}}"/></svg>{{end}}
+{{define "lock"}}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>{{end}}
+{{define "person"}}<span class="person person-{{.Color}}" aria-hidden="true">{{.Initial}}</span>{{end}}
+
+{{define "body"}}
+<header class="bar">
+  <a class="brand" href="/" aria-label="Whatsup, start page">{{template "logo"}}<span>Whatsup</span></a>
+  <div class="heading">
+    {{if .PreviousURL}}
+    <a class="outline today" href="{{.TodayURL}}">Today</a>
+    <span class="steps">
+      <a class="round" href="{{.PreviousURL}}" aria-label="Previous month">{{template "icon" "M15 5l-7 7 7 7"}}</a>
+      <a class="round" href="{{.NextURL}}" aria-label="Next month">{{template "icon" "M9 5l7 7-7 7"}}</a>
+    </span>
+    {{end}}
+    <h1>{{.Heading}}</h1>
+    {{with .Filter}}<button class="outline filter-button" type="button" popovertarget="side" aria-label="Filter{{if .Count}}, {{.Count}} on{{end}}">{{template "icon" "M4 7h16M7 12h10M10 17h4"}}<span>Filter</span>{{if .Count}}<b>{{.Count}}</b>{{end}}</button>{{end}}
+  </div>
+  <nav class="tabs" aria-label="Main">
+    {{range .Tabs}}<a class="keeps-day" href="{{.URL}}" title="{{.Label}}"{{if .IsCurrent}} aria-current="page"{{end}}><span class="tab-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><path d="{{.Icon}}"/></svg></span><span class="tab-label">{{.Label}}</span></a>{{end}}
+  </nav>
+  <details class="menu spaces">
+    <summary class="outline">{{if .IsPersonal}}{{template "lock"}}{{end}}<span>{{.Name}}</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></summary>
+    <nav class="menu-panel" aria-label="Groups and personal">
+      {{range .Spaces}}<a class="menu-item" href="{{.URL}}"{{if .IsCurrent}} aria-current="true"{{end}}>{{if .IsPrivate}}{{template "lock"}}{{end}}<span>{{.Label}}</span></a>{{end}}
+    </nav>
+  </details>
+  {{template "account" .User}}
+</header>
+<div class="shell">
+  <aside class="side" id="side" popover aria-label="Month and filter">
+    {{template "mini" .Mini}}
+    {{with .Filter}}{{template "filter" .}}{{end}}
+  </aside>
+  <main class="main">
+    {{if and .IsPersonal .HasNoGroup}}<p class="notice">You're not in a group yet. Send <code>web</code> in your WhatsApp group to see it here too.</p>{{end}}
+    {{template "view" .}}
+  </main>
+</div>
+{{end}}
+
+{{define "mini"}}
+<section class="mini" aria-label="Go to a day">
+  <div class="mini-head">
+    <h2>{{.Title}}</h2>
+    <a class="round" href="{{.PreviousURL}}" aria-label="Previous month">{{template "icon" "M15 6l-6 6 6 6"}}</a>
+    <a class="round" href="{{.NextURL}}" aria-label="Next month">{{template "icon" "M9 6l6 6-6 6"}}</a>
+  </div>
+  <div class="mini-days">
+    <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+    {{range .Days}}<a class="{{template "day-class" .}}" href="{{.URL}}" data-day="{{.ID}}" aria-label="{{.Name}}"{{if .IsSelected}} aria-current="true"{{end}}>{{.Number}}</a>{{end}}
+  </div>
+</section>
+{{end}}
+
+{{define "day-class"}}date{{if .IsToday}} is-today{{end}}{{if .IsWeekend}} is-weekend{{end}}{{if .IsOutside}} is-outside{{end}}{{end}}
+
+{{define "filter"}}
+<form class="search" method="get" action="{{.Action}}" role="search">
+  {{template "icon" "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"}}
+  {{range .Kept}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <input type="search" name="q" value="{{.Search}}" maxlength="100" placeholder="Search" aria-label="Search expenses" autocomplete="off">
+</form>
+{{if .Members}}
+<section class="checks" aria-label="Members">
+  <h2>Members</h2>
+  {{range .Members}}<a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box person-{{.Person.Color}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{end}}
+</section>
+{{end}}
+{{if .Categories}}
+<section class="checks" aria-label="Categories">
+  <h2>Categories</h2>
+  {{range .Categories}}<a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box tone-{{.Tone}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{end}}
+</section>
+{{end}}
+{{if .Count}}<a class="text-button keeps-day" href="{{.ClearURL}}">Show all</a>{{end}}
+{{end}}
+
+{{define "tick"}}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{end}}

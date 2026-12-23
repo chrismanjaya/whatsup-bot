@@ -18,7 +18,7 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 | Paging | Reply to the `PAGE n/N` message: `next` / `lanjut`, `prev` / `kembali` | |
 | Group split | `split` in a group chat | This month's expenses per member, plus the running balance. |
 | Settle up | `settle`, `settle 150rb`, `settle all` or `lunas`, `settle 150rb from @name`, in a group chat | Shows or records payments between members, without AI. Reply to the confirmation with a new amount or `delete`; only the person who recorded it can. |
-| Website | `web`, `web logout` | `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
+| Website | `web`, `web logout` | Calendar, transactions, balance and history of your groups, plus your private expenses under Personal. `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
 | Persona replies | Automatic | Errors and quips come from Frankie's message pools, without repeating the last variant. |
 
 Supported categories (single source of truth: `internal/domain/category.go`): food, groceries, household supplies, medicine, health, electronics, fashion, hobby, entertainment, transport, utilities, education, housing, tax, insurance, debt, salary, investment, gift, transfer, other.
@@ -46,6 +46,7 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │   transaction (record, amend) · settlement (balance, split, record) │
 │   report (summary, detail)                                          │
 │   user (register, validate) · group (validate, open)                │
+│   space (month, balance and history of a group or Personal, on web) │
 │   websession (sign-in links, sessions)                              │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
 ├─────────────────────────────────────────────────────────────────────┤
@@ -228,6 +229,15 @@ One-time setup:
 3. Set the `WEB_URL` secret to `https://app.example.com` and run the deploy workflow again.
 
 There are no passwords. `web` creates a sign-in link that works once, for 10 minutes. Opening it only shows a **Sign in** button, and the button spends the link, so a link preview can't use it up. The browser then keeps a session cookie for 30 days. Only hashes of both tokens are stored. In a group, the link goes to the sender in private, because whoever opens it is signed in as them.
+
+The website is read-only for now. It shows one space at a time:
+
+| Address | Shows |
+|---|---|
+| `/groups/{id}/calendar`, `/transactions`, `/balance`, `/history` | One group, to its members only. Anyone else gets the same page as for a group that doesn't exist |
+| `/personal/calendar`, `/transactions`, `/history` | What the signed-in user recorded in a private chat. The address holds no user. These expenses never show in a group and never count in a balance |
+
+`?date=2026-12` or `?date=2026-12-22` picks the month or day, `hide_member`, `hide_category` and `q` filter it. Income isn't shown. Pages load one month at a time and are compressed, because the VM's free outgoing traffic is limited.
 
 ### MCP access
 

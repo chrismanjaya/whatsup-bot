@@ -44,6 +44,14 @@ var (
 	ErrTransactionUnparsed      = &ErrCode{Code: 10006, Message: "transaction missing from parse result"}
 	ErrNotTransactionOwner      = &ErrCode{Code: 10007, Message: "transaction belongs to another user"}
 
+	// settlement errors
+	ErrSettlementNotFound      = &ErrCode{Code: 40001, Message: "settlement not found"}
+	ErrNothingToSettle         = &ErrCode{Code: 40002, Message: "nothing to settle"}
+	ErrUnclearSettlementMember = &ErrCode{Code: 40003, Message: "settlement member is unclear"}
+	ErrMemberNotFound          = &ErrCode{Code: 40004, Message: "group member not found"}
+	ErrUnclearSettlementChange = &ErrCode{Code: 40005, Message: "settlement change is unclear"}
+	ErrGroupChatOnly           = &ErrCode{Code: 40006, Message: "group chat only"}
+
 	// integration errors
 	ErrPrivateChatOnly = &ErrCode{Code: 30001, Message: "private chat only"}
 	ErrInvalidMCPToken = &ErrCode{Code: 30002, Message: "invalid mcp token"}

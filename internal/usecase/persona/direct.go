@@ -42,6 +42,14 @@ var directErrorMessages = map[int]string{
 	constant.ErrFutureTransactionDate.Code:    "Future dates can't be recorded. Use today or an earlier date.",
 	constant.ErrTransactionUnparsed.Code:      "Couldn't process this one. Please send it again.",
 
+	// settlement errors
+	constant.ErrSettlementNotFound.Code:      "Payment not found. It may have been changed or deleted. Send *settle* to see the balance.",
+	constant.ErrNothingToSettle.Code:         "Nothing to pay there. If someone paid you, send: *settle 150rb from @name*",
+	constant.ErrUnclearSettlementMember.Code: "That could be more than one person. Mention who: *settle 150rb @name*",
+	constant.ErrMemberNotFound.Code:          "No other member found for that. Mention someone who sent *register <name>* in this group.",
+	constant.ErrUnclearSettlementChange.Code: "Reply with a new amount, like *120rb*, or *delete*.",
+	constant.ErrGroupChatOnly.Code:           "Send that in the group where you share expenses.",
+
 	// integration errors
 	constant.ErrPrivateChatOnly.Code: "Send *mcp* in a private chat, not in a group.",
 }

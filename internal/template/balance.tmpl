@@ -1,0 +1,5 @@
+*Balance*{{if .Since}} _(since {{.Since}})_{{end}}
+{{.MemberBalances}}
+
+*Who pays whom*
+{{if .Transfers}}{{.Transfers}}{{else}}_Everyone is settled up_ ✅{{end}}

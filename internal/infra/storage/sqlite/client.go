@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 	"whatsupbot/internal/util"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -47,6 +48,11 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	if err := migrate(ctx, sqliteClient); err != nil {
 		sqliteClient.Close()
 		return nil, util.Wrap(err, "migrate schema failed")
+	}
+
+	if err := startBalances(ctx, sqliteClient, time.Now()); err != nil {
+		sqliteClient.Close()
+		return nil, util.Wrap(err, "start balances failed")
 	}
 
 	return &Client{

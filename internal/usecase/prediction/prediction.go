@@ -20,6 +20,8 @@ const (
 	ACTION_MCP          = 8
 	ACTION_HELP         = 9
 	ACTION_PERSONA      = 10
+	ACTION_SETTLE       = 11
+	ACTION_AMEND_SETTLE = 12
 )
 
 type Action int32
@@ -66,6 +68,8 @@ var (
 			return ACTION_MCP
 		case isGroup && isExactCommand(rawMessage, splitCommand):
 			return ACTION_SPLIT
+		case isSettleCommand(rawMessage):
+			return ACTION_SETTLE
 		case !hasAmount && util.ContainsAnyWord(rawMessage, summaryKeywords):
 			return ACTION_SUMMARY
 		case !hasAmount && util.ContainsAnyWord(rawMessage, detalKeywords):
@@ -80,6 +84,8 @@ var (
 		switch {
 		case util.ContainsAnyWord(quotedText, replyDetailKeyword):
 			return ACTION_DETAIL_PAGE
+		case strings.HasPrefix(quotedText, settlementHeading):
+			return ACTION_AMEND_SETTLE
 		case util.ContainsAnyWord(quotedText, replyAmendKeyword):
 			return ACTION_AMEND
 		default:
@@ -97,6 +103,11 @@ func PredictAction(ctx context.Context, rawMessage, quotedText string, isGroup, 
 	}
 
 	return MappingAction(ctx, rawMessage, isGroup)
+}
+
+func isSettleCommand(text string) bool {
+	_, ok := ParseSettleCommand(text)
+	return ok
 }
 
 // commandWords lowercases text and splits it on whitespace, dropping one leading "/" (e.g. "/help").

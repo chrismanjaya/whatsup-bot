@@ -16,7 +16,8 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 | Summary report | `summary this month`, `laporan minggu ini`, `rekap agustus` | Expense and income totals, top category, biggest transaction, every line in the period. Max 1 month. |
 | Transaction list | `transaksi kemarin`, `list this week`, `history 1–5 agustus` | 10 per page. Each item can be replied to for update/delete. |
 | Paging | Reply to the `PAGE n/N` message: `next` / `lanjut`, `prev` / `kembali` | |
-| Group split | `split` in a group chat | Equal split of this month's group expenses across members. |
+| Group split | `split` in a group chat | This month's expenses per member, plus the running balance. |
+| Settle up | `settle`, `settle 150rb`, `settle all` or `lunas`, `settle 150rb from @name`, in a group chat | Shows or records payments between members, without AI. Reply to the confirmation with a new amount or `delete`; only the person who recorded it can. |
 | Persona replies | Automatic | Errors and quips come from Frankie's message pools, without repeating the last variant. |
 
 Supported categories (single source of truth: `internal/domain/category.go`): food, groceries, household supplies, medicine, health, electronics, fashion, hobby, entertainment, transport, utilities, education, housing, tax, insurance, debt, salary, investment, gift, transfer, other.
@@ -40,7 +41,8 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │   storage/sqlite      client + user/group/transaction repositories  │
 ├─────────────────────────────────────────────────────────────────────┤
 │ internal/usecase/                                                   │
-│   transaction (record, amend, split) · report (summary, detail)     │
+│   transaction (record, amend) · settlement (balance, split, record) │
+│   report (summary, detail)                                          │
 │   user (register, validate) · group (validate)                      │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
 ├─────────────────────────────────────────────────────────────────────┤
@@ -126,15 +128,22 @@ The schema is created on startup (`internal/infra/storage/sqlite/const.go`, `CRE
 | Table | Key columns |
 |---|---|
 | `users` | `id`, `jid` (unique), `name`, `email`, `register_at` |
-| `groups` | `id`, `jid` (unique), `name`, `created_at`, `balance_since` (not used yet) |
-| `group_members` | `(group_id, user_id)` PK, `split_from` (the day they joined; empty for older members; not used yet) |
+| `groups` | `id`, `jid` (unique), `name`, `created_at`, `balance_since` (first day the running balance counts; empty counts everything) |
+| `group_members` | `(group_id, user_id)` PK, `split_from` (the day they joined; empty for older members, who share everything) |
 | `transactions` | `id`, `user_id`, `type` (`CR`/`DB`), `amount` (int, rupiah), `category`, `is_shared`, `group_id`, `message_id` (unique, the bot's confirmation message), `transaction_date` (user-stated), `created_at` (audit) |
-| `events` | History of every transaction change: `action` (`add`/`update`/`delete`/`restore`), `source` (`whatsapp`/`web`), `actor_id`, and `before`/`after` JSON snapshots |
-| `settlements`, `login_tokens`, `web_sessions` | Not used yet: for settle up and the web interface |
+| `events` | History of every transaction and settlement change: `action` (`add`/`update`/`delete`/`restore`), `source` (`whatsapp`/`web`), `actor_id`, and `before`/`after` JSON snapshots |
+| `settlements` | A payment between members: `from_user_id`, `to_user_id`, `amount`, `settlement_date`, `recorded_by`, `message_id`. Never counted as an expense |
+| `login_tokens`, `web_sessions` | Not used yet: for the web interface |
 
-The transaction repository writes the event in the same database transaction as the change, so an entry can't change without a record of it.
+The repositories write the event in the same database transaction as the change, so an entry can't change without a record of it.
 
 `transaction_date` is when the money moved, as the user stated it (it can be backdated). `created_at` is when the row was written. Don't conflate them.
+
+### Running balance
+
+Each group expense is divided equally between the members, and the payer absorbs the remainder. Members share expenses from their `split_from` day on. Settlements then lower what is owed. `split` and `settle` use the same calculation (`internal/usecase/settlement/get_balance.go`).
+
+Groups that existed when settle up was first deployed count from the 1st of that month: `startBalances` (`migrate.go`) sets their `balance_since` once, and records that in `PRAGMA user_version`.
 
 ---
 
@@ -154,6 +163,12 @@ Defined in `internal/constant/error.go`. Users see a Frankie message chosen by c
 | 10001 | `ErrTransactionNotFound` | Replied-to transaction not found |
 | 10002 | `ErrUnclearTransactionDate` | Date could not be resolved |
 | 10003 | `ErrInvalidTransactionType` | Neither income nor expense |
+| 40001 | `ErrSettlementNotFound` | Replied-to settlement not found |
+| 40002 | `ErrNothingToSettle` | Nobody owes anything there |
+| 40003 | `ErrUnclearSettlementMember` | More than one member it could be |
+| 40004 | `ErrMemberNotFound` | No other group member matches |
+| 40005 | `ErrUnclearSettlementChange` | Reply is neither an amount nor delete |
+| 40006 | `ErrGroupChatOnly` | Command only works in a group |
 | 20001 | `ErrReportNotFound` | No transactions in the period |
 | 20002 | `ErrUnclearReportPeriod` | Period could not be resolved |
 | 20003 | `ErrInvalidReportPeriodRange` | Period longer than 1 month |

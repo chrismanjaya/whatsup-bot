@@ -207,6 +207,50 @@ var (
 			},
 		},
 
+		// settlement errors
+		constant.ErrSettlementNotFound.Code: {
+			Emoji: "🔎",
+			Messages: []string{
+				"*flips through the big book* ...that payment isn't here anymore, bos. Send *settle* to see the balance.",
+				"Frankie can't find that payment, bos. Maybe it was changed or deleted already? Reply to its newest message.",
+			},
+		},
+		constant.ErrNothingToSettle.Code: {
+			Emoji: "🎉",
+			Messages: []string{
+				"*checks both jars* ...nothing to pay there, bos! Did they pay you? Send: *settle 150rb from @name*",
+				"Frankie sees no debt there, bos. If someone paid you, send: *settle 150rb from @name*",
+			},
+		},
+		constant.ErrUnclearSettlementMember.Code: {
+			Emoji: "🫵",
+			Messages: []string{
+				"Frankie sees more than one person that could be, bos. Mention who: *settle 150rb @name*",
+				"*looks left, looks right* ...which one, bos? Mention them: *settle 150rb @name*",
+			},
+		},
+		constant.ErrMemberNotFound.Code: {
+			Emoji: "👻",
+			Messages: []string{
+				"Frankie can't find that person in this group's book, bos. Mention another member, and make sure they sent *register <name>* here.",
+				"*sniffs around* ...no other member by that name here, bos. They need to send *register <name>* in this group first.",
+			},
+		},
+		constant.ErrUnclearSettlementChange.Code: {
+			Emoji: "✏️",
+			Messages: []string{
+				"Frankie only knows two tricks here, bos: reply with the right amount, like *120rb*, or *delete*.",
+				"*tilts stitched head* ...reply with a new amount, like *120rb*, or *delete* to remove the payment.",
+			},
+		},
+		constant.ErrGroupChatOnly.Code: {
+			Emoji: "👥",
+			Messages: []string{
+				"Settling up is for groups, bos. Send that in the group where you share expenses.",
+				"*looks around the empty lab* ...just us here, bos. Send that in your group instead.",
+			},
+		},
+
 		// integration errors
 		constant.ErrPrivateChatOnly.Code: {
 			Emoji: "🔐",

@@ -166,12 +166,34 @@ func (h *Handler) process(ctx context.Context, chatJID types.JID, target replyTa
 
 	if message.IsGroup {
 		message.GroupName = h.groupNames.get(ctx, chatJID)
+		message.MentionedJIDs = h.withAlternateJIDs(ctx, message.MentionedJIDs)
 	}
 
 	// chatbot service
 	replies := h.chatbotService.ProcessIncomingMessage(ctx, message)
 
 	h.sendReplies(ctx, target, replies, true)
+}
+
+// withAlternateJIDs adds the other ID of each mentioned member. WhatsApp knows a person by phone number and by a hidden ID, and a mention may use the one they did not register with.
+func (h *Handler) withAlternateJIDs(ctx context.Context, jids []string) []string {
+	result := jids
+	for _, value := range jids {
+		jid, err := types.ParseJID(value)
+		if err != nil {
+			continue
+		}
+
+		alternate, err := h.whatsapp.Client().Store.GetAltJID(ctx, jid)
+		if err != nil {
+			util.LogWarn("lookup alternate jid failed", err)
+			continue
+		}
+		if !alternate.IsEmpty() {
+			result = append(result, alternate.ToNonAD().String())
+		}
+	}
+	return result
 }
 
 // deliverRecord answers a record message once its batch is parsed, through the chat's queue so it stays in order with that chat's other replies. It skips the typing pause: the answer is already late, and pausing per line would hold up instant replies (amend, reports) queued behind it in the same chat.
@@ -279,6 +301,13 @@ func (h *Handler) send(ctx context.Context, target replyTarget, reply render.Rep
 			util.LogError("update transaction message id failed", err, "chat_jid", target.chat.String())
 		}
 	}
+
+	// update settlement message ID
+	if reply.Metadata.Settlement != nil {
+		if err := h.chatbotService.UpdateSettlementMessageID(ctx, reply.Metadata.Settlement.ID, resp.ID); err != nil {
+			util.LogError("update settlement message id failed", err, "chat_jid", target.chat.String())
+		}
+	}
 }
 
 func quotedMessage(text string, quoted replyTarget) *waE2E.Message {
@@ -311,6 +340,8 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		stanzaID   = ""
 		quotedText = ""
 
+		mentioned []string
+
 		isGroup bool
 		isReply bool
 	)
@@ -322,6 +353,7 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		}
 		if ctxInfo := extended.GetContextInfo(); ctxInfo != nil {
 			stanzaID = ctxInfo.GetStanzaID()
+			mentioned = ctxInfo.GetMentionedJID()
 			if quotedMessage := ctxInfo.GetQuotedMessage(); quotedMessage != nil {
 				quotedText = quotedMessage.GetConversation()
 				if quotedText == "" {
@@ -353,5 +385,7 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		QuotedText: quotedText,
 		IsReply:    isReply,
 		IsGroup:    isGroup,
+
+		MentionedJIDs: mentioned,
 	}
 }

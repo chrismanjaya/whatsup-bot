@@ -14,6 +14,7 @@ import (
 
 	groupRepo "whatsupbot/internal/infra/storage/sqlite/group"
 	mcpTokenRepo "whatsupbot/internal/infra/storage/sqlite/mcptoken"
+	settlementRepo "whatsupbot/internal/infra/storage/sqlite/settlement"
 	transactionRepo "whatsupbot/internal/infra/storage/sqlite/transaction"
 	userRepo "whatsupbot/internal/infra/storage/sqlite/user"
 
@@ -22,6 +23,7 @@ import (
 	interpreterusecase "whatsupbot/internal/usecase/interpreter"
 	personausecase "whatsupbot/internal/usecase/persona"
 	reportusecase "whatsupbot/internal/usecase/report"
+	settlementusecase "whatsupbot/internal/usecase/settlement"
 	transactionusecase "whatsupbot/internal/usecase/transaction"
 	userusecase "whatsupbot/internal/usecase/user"
 
@@ -43,6 +45,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	userRepo := userRepo.NewRepo(sqliteClient.Client())
 	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	groupRepo := groupRepo.NewRepo(sqliteClient.Client())
+	settlementRepo := settlementRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	mcpTokenRepo := mcpTokenRepo.NewRepo(sqliteClient.Client())
 
 	// setup external clients
@@ -65,10 +68,12 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	}
 
 	// setup usecase module
-	transactionModule := transactionusecase.NewModule(
+	transactionModule := transactionusecase.NewModule(transactionRepo)
+
+	settlementModule := settlementusecase.NewModule(
 		groupRepo,
+		settlementRepo,
 		transactionRepo,
-		userRepo,
 	)
 
 	groupModule := groupusecase.NewModule(
@@ -114,7 +119,10 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 		groupModule.ValidateUsecase(),
 		transactionModule.RecordUsecase(),
 		transactionModule.AmendUsecase(),
-		transactionModule.SplitUsecase(),
+		settlementModule.SplitUsecase(),
+		settlementModule.GetBalanceUsecase(),
+		settlementModule.RecordUsecase(),
+		settlementModule.AmendUsecase(),
 		recordBatcher,
 		userModule.RegisterUsecase(),
 		userModule.ValidateUsecase(),

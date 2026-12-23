@@ -17,13 +17,13 @@ func TestRenderHelp(t *testing.T) {
 			name:        "private chat",
 			intro:       "⚡ Frankie here, bos!",
 			contains:    []string{"⚡ Frankie here, bos!", "now *Frankie*", "Send _persona_", "*Summary*"},
-			notContains: []string{"Split the bill"},
+			notContains: []string{"Split the bill", "Settle up"},
 		},
 		{
 			name:     "group",
 			intro:    "*Features*",
 			isGroup:  true,
-			contains: []string{"*Features*", "Split the bill"},
+			contains: []string{"*Features*", "Split the bill", "Settle up"},
 		},
 	}
 

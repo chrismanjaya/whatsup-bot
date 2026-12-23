@@ -12,6 +12,7 @@ import (
 	predictionuc "whatsupbot/internal/usecase/prediction"
 	"whatsupbot/internal/usecase/render"
 	reportuc "whatsupbot/internal/usecase/report"
+	settlementuc "whatsupbot/internal/usecase/settlement"
 	transactionuc "whatsupbot/internal/usecase/transaction"
 	useruc "whatsupbot/internal/usecase/user"
 	"whatsupbot/internal/util"
@@ -27,7 +28,12 @@ type Chatbot struct {
 	// transaction usecase
 	recordTransaction *transactionuc.Record
 	amendTransaction  *transactionuc.Amend
-	splitTransaction  *transactionuc.Split
+
+	// settlement usecase
+	splitTransaction *settlementuc.Split
+	getBalance       *settlementuc.GetBalance
+	recordSettlement *settlementuc.Record
+	amendSettlement  *settlementuc.Amend
 
 	// record batcher
 	recordBatcher *RecordBatcher
@@ -53,7 +59,10 @@ func NewChatbot(
 	validateGroup *groupuc.Validate,
 	recordTransaction *transactionuc.Record,
 	amendTransaction *transactionuc.Amend,
-	splitTransaction *transactionuc.Split,
+	splitTransaction *settlementuc.Split,
+	getBalance *settlementuc.GetBalance,
+	recordSettlement *settlementuc.Record,
+	amendSettlement *settlementuc.Amend,
 	recordBatcher *RecordBatcher,
 	registerUser *useruc.Register,
 	validateUser *useruc.Validate,
@@ -69,6 +78,9 @@ func NewChatbot(
 		recordTransaction: recordTransaction,
 		amendTransaction:  amendTransaction,
 		splitTransaction:  splitTransaction,
+		getBalance:        getBalance,
+		recordSettlement:  recordSettlement,
+		amendSettlement:   amendSettlement,
 		recordBatcher:     recordBatcher,
 		registerUser:      registerUser,
 		validateUser:      validateUser,
@@ -91,6 +103,9 @@ type IncomingMessage struct {
 	IsReply    bool
 	IsGroup    bool
 	GroupName  string // empty when unknown
+
+	// MentionedJIDs are the mentioned members, by every ID WhatsApp knows them by.
+	MentionedJIDs []string
 }
 
 var (
@@ -160,6 +175,12 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	case predictionuc.ACTION_RECORD:
 		return s.EnqueueRecordTransaction(ctx, message, user, group)
 
+	case predictionuc.ACTION_SETTLE:
+		return s.Settle(ctx, message, user, group)
+
+	case predictionuc.ACTION_AMEND_SETTLE:
+		return s.AmendSettlement(ctx, message, user, group)
+
 	case predictionuc.ACTION_MCP:
 		return s.GenerateMCPToken(ctx, message.SenderJID, user, message.IsGroup)
 
@@ -197,36 +218,69 @@ func (s *Chatbot) RegisterUser(ctx context.Context, message *IncomingMessage) []
 
 func (s *Chatbot) SplitTransaction(ctx context.Context, jid string, user *domain.User, group *domain.Group) []render.Reply {
 	result, err := s.splitTransaction.Execute(ctx, group)
-	if err == nil && result != nil {
-		var memberShares []render.MemberShare
-		for _, memberShare := range result.MemberShares {
-			memberShares = append(memberShares, render.NewMemberShare(
-				memberShare.Name,
-				memberShare.Spent,
-				memberShare.Balance,
-			))
-		}
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+	return render.RenderSplit(result)
+}
 
-		var settlements []render.Settlement
-		for _, settlement := range result.Settlements {
-			settlements = append(settlements, render.NewSettlement(
-				settlement.From,
-				settlement.To,
-				settlement.Amount,
-			))
-		}
+// Settle shows the group's balance, or records a payment between the sender and another member.
+func (s *Chatbot) Settle(ctx context.Context, message *IncomingMessage, user *domain.User, group *domain.Group) []render.Reply {
+	jid := message.SenderJID
 
-		splitResponse := render.NewSplitResponseSuccess(
-			ctx,
-			memberShares,
-			settlements,
-			result.Total,
-			result.Share,
-		)
-		return splitResponse.RenderSuccess()
+	command, _ := predictionuc.ParseSettleCommand(message.Text)
+	if command.IsShow {
+		balance, err := s.getBalance.Execute(ctx, group)
+		if err != nil {
+			return s.handleErrorEvent(ctx, jid, user, err)
+		}
+		return render.RenderBalance(balance)
 	}
 
-	return s.handleErrorEvent(ctx, jid, user, err)
+	member := settlementuc.MemberRef{Name: command.Member}
+	if command.Member != "" {
+		member.JIDs = message.MentionedJIDs
+	}
+
+	result, err := s.recordSettlement.Execute(ctx, settlementuc.RecordRequest{
+		User:       user,
+		Group:      group,
+		Amount:     command.Amount,
+		IsAll:      command.IsAll,
+		IsReceived: command.IsReceived,
+		Member:     member,
+		ReceivedAt: message.ReceivedAt,
+	})
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+	return render.RenderSettlements(result.Settlements, result.Balance)
+}
+
+// AmendSettlement applies a reply to a settlement confirmation: a new amount, or delete.
+func (s *Chatbot) AmendSettlement(ctx context.Context, message *IncomingMessage, user *domain.User, group *domain.Group) []render.Reply {
+	jid := message.SenderJID
+
+	change, ok := predictionuc.ParseSettlementChange(message.Text)
+	if !ok {
+		return s.handleErrorEvent(ctx, jid, user, constant.ErrUnclearSettlementChange)
+	}
+
+	result, err := s.amendSettlement.Execute(ctx, settlementuc.AmendRequest{
+		User:      user,
+		Group:     group,
+		MessageID: message.StanzaID,
+		Amount:    change.Amount,
+		IsDelete:  change.IsDelete,
+	})
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+
+	if change.IsDelete {
+		return render.RenderSettlementDeleted(result.Balance)
+	}
+	return render.RenderSettlements(result.Settlements, result.Balance)
 }
 
 func (s *Chatbot) GetSummaryReport(ctx context.Context, jid string, rawText string, user *domain.User, group *domain.Group) []render.Reply {
@@ -396,7 +450,7 @@ func (s *Chatbot) EnqueueRecordTransaction(ctx context.Context, message *Incomin
 	return render.RenderRecordAccepted(ack, isSilent)
 }
 
-// predictAction routes a message. A reply to a transaction confirmation is recognised by the replied message's ID, whatever the quoted text says; everything else goes through the prediction rules.
+// predictAction routes a message. A reply to a transaction or settlement confirmation is recognised by the replied message's ID, whatever the quoted text says; everything else goes through the prediction rules.
 func (s *Chatbot) predictAction(ctx context.Context, message *IncomingMessage) predictionuc.Action {
 	if message.IsReply {
 		isConfirmation, err := s.amendTransaction.IsConfirmation(ctx, message.StanzaID)
@@ -405,6 +459,13 @@ func (s *Chatbot) predictAction(ctx context.Context, message *IncomingMessage) p
 		}
 		if isConfirmation {
 			return predictionuc.ACTION_AMEND
+		}
+
+		if isConfirmation, err = s.amendSettlement.IsConfirmation(ctx, message.StanzaID); err != nil {
+			util.LogError("lookup replied settlement failed", err, "chat_jid", message.ChatJID)
+		}
+		if isConfirmation {
+			return predictionuc.ACTION_AMEND_SETTLE
 		}
 	}
 
@@ -496,6 +557,10 @@ func renderPersonaMenu(user *domain.User, unknownChoice string) []render.Reply {
 
 func (s *Chatbot) UpdateMessageID(ctx context.Context, transactionID int64, messageID string) error {
 	return s.recordTransaction.UpdateMessageID(ctx, transactionID, messageID)
+}
+
+func (s *Chatbot) UpdateSettlementMessageID(ctx context.Context, settlementID int64, messageID string) error {
+	return s.recordSettlement.UpdateMessageID(ctx, settlementID, messageID)
 }
 
 func mappingResponseCode(err error) *constant.ErrCode {

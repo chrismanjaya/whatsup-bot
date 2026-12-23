@@ -1,0 +1,21 @@
+{{define "view"}}
+<div class="months">
+{{with .Content}}
+  {{range .Days}}
+  <section class="month" aria-label="{{.Title}}">
+    <div class="month-head"><div><h2>{{.Title}}</h2></div></div>
+    {{range .Changes}}
+    <div class="row">
+      <span class="badge action-{{.Action}}">{{template "icon" .Icon}}</span>
+      <span class="entry-text"><span><strong>{{.Who}}</strong> {{.Verb}} <strong>{{.Text}}</strong></span>{{range .Lines}}<small>{{.}}</small>{{end}}</span>
+      <span class="row-time">{{.Time}}</span>
+    </div>
+    {{end}}
+  </section>
+  {{else}}
+  <section class="month"><div class="month-empty"><p>Changes to these expenses will show here.</p></div></section>
+  {{end}}
+  {{if .OlderURL}}<a class="outline older" href="{{.OlderURL}}">Show older changes</a>{{end}}
+{{end}}
+</div>
+{{end}}

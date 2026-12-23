@@ -44,7 +44,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	path := "/"
 	if groupID := parseID(r.PostFormValue("group")); groupID > 0 {
-		path = groupPath(groupID, defaultView)
+		path = spacePath(groupID, defaultView)
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

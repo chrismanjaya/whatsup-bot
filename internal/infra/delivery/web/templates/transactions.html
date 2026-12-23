@@ -1,0 +1,21 @@
+{{define "view"}}
+<div class="months">
+{{with .Content}}
+  <section class="month" aria-label="{{.Name}}">
+    <div class="month-head"><div><h2>{{.Name}}</h2><span><strong>{{.Total}}</strong> spent, {{.Count}}</span></div></div>
+    {{range .Entries}}
+    <div class="row{{if .IsMine}} is-mine{{end}}">
+      <span class="row-date{{if .IsWeekend}} is-weekend{{end}}">{{.DayNumber}}<small>{{.Weekday}}</small></span>
+      <span class="badge tone-{{.Look.Tone}}">{{template "icon" .Look.Icon}}</span>
+      <span class="entry-text">{{.Text}}<small class="wide">{{if .IsExpense}}{{.Look.Label}}{{else}}Settlement{{end}}</small><small class="narrow">{{.Detail}}</small></span>
+      {{if not $.IsPersonal}}<span class="row-payer">{{template "person" .Payer}}<span>{{if .IsExpense}}{{.PayerText}}{{else}}Settlement{{end}}</span></span>{{end}}
+      <span class="entry-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
+    </div>
+    {{else}}
+    <div class="month-empty"><p>{{.EmptyText}}</p>{{if .ClearURL}}<a class="outline" href="{{.ClearURL}}">Show all</a>{{end}}</div>
+    {{end}}
+  </section>
+  {{if .OlderURL}}<a class="outline older" href="{{.OlderURL}}">{{.OlderLabel}}</a>{{end}}
+{{end}}
+</div>
+{{end}}

@@ -1,0 +1,34 @@
+{{define "view"}}
+{{with .Content}}
+<div class="calendar-page">
+  <section class="calendar" aria-label="Calendar">
+    <div class="weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+    <div class="weeks">
+      {{range .Cells}}<a class="{{template "day-class" .}} cell" href="{{.URL}}" data-day="{{.ID}}" aria-label="{{.Title}}"{{if .IsSelected}} aria-current="true"{{end}}>
+        <span class="number">{{.Label}}</span>
+        {{range .Chips}}<span class="chip tone-{{.Look.Tone}}" title="{{.Text}}, {{.AmountIDR}}">{{if .PayerText}}{{template "person" .Payer}}{{end}}<span>{{.Text}}</span></span>{{end}}
+        {{if .More}}<span class="more">{{.More}} more</span>{{end}}
+        {{if .Dots}}<span class="dots">{{range .Dots}}<i class="tone-{{.Look.Tone}}"></i>{{end}}</span>{{end}}
+      </a>{{end}}
+    </div>
+  </section>
+  <aside class="day-panel" aria-label="Selected day">
+    <p class="summary {{.Summary.Tone}}"><span>{{.Summary.Label}}</span><strong>{{.Summary.Amount}}</strong></p>
+    <div aria-live="polite">
+    {{range .Days}}
+    <section class="day" id="day-{{.ID}}"{{if not .IsSelected}} hidden{{end}}>
+      <div class="day-head"><h2>{{.Title}}</h2><span>{{.Total}}</span></div>
+      {{range .Entries}}
+      <div class="entry">
+        <span class="badge tone-{{.Look.Tone}}">{{template "icon" .Look.Icon}}</span>
+        <span class="entry-text">{{.Text}}<small>{{.Detail}}</small></span>
+        <span class="entry-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
+      </div>
+      {{else}}<p class="note">{{.EmptyText}}</p>{{end}}
+    </section>
+    {{end}}
+    </div>
+  </aside>
+</div>
+{{end}}
+{{end}}

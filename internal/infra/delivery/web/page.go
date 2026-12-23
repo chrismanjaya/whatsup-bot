@@ -16,10 +16,15 @@ const (
 	pageWelcome = "welcome.html"
 	pageLogin   = "login.html"
 	pageMessage = "message.html"
-	pageNoGroup = "no_group.html"
-	pageGroup   = "group.html"
+
+	// the views of a space
+	pageCalendar     = "calendar.html"
+	pageTransactions = "transactions.html"
+	pageBalance      = "balance.html"
+	pageHistory      = "history.html"
 
 	layoutFile = "layout.html"
+	spaceFile  = "space.html"
 
 	staticCacheControl = "public, max-age=31536000, immutable"
 )
@@ -42,16 +47,25 @@ type (
 		Command string // a WhatsApp message to send; may be empty
 	}
 
-	noGroupData struct {
-		User userData
-	}
+	// spaceData is the frame around every view of a group or the personal space.
+	spaceData struct {
+		User       userData
+		Name       string
+		IsPersonal bool
+		HasNoGroup bool
+		Spaces     []linkData
+		Tabs       []linkData
+		View       viewInfo
+		Heading    string
 
-	groupData struct {
-		User      userData
-		GroupName string
-		Groups    []linkData
-		Tabs      []linkData
-		View      viewInfo
+		// month links; empty when the view shows no month
+		PreviousURL string
+		NextURL     string
+		TodayURL    string
+
+		Mini    miniData
+		Filter  *filterData // nil when the view has no filter
+		Content any         // what the view itself shows
 	}
 
 	linkData struct {
@@ -59,6 +73,7 @@ type (
 		Icon      string
 		URL       string
 		IsCurrent bool
+		IsPrivate bool
 	}
 )
 
@@ -72,17 +87,23 @@ var (
 	// staticVersion changes with the files, so browsers can keep them for good
 	staticVersion = hashStatic()
 
-	pages = parsePages(pageWelcome, pageLogin, pageMessage, pageNoGroup, pageGroup)
+	pages = parsePages()
 )
 
-func parsePages(names ...string) map[string]*template.Template {
+func parsePages() map[string]*template.Template {
 	funcs := template.FuncMap{
 		"static": func(name string) string { return "/static/" + name + "?v=" + staticVersion },
 	}
+	parse := func(files ...string) *template.Template {
+		return template.Must(template.New(layoutFile).Funcs(funcs).ParseFS(templateFS, files...))
+	}
 
-	result := make(map[string]*template.Template, len(names))
-	for _, name := range names {
-		result[name] = template.Must(template.New(layoutFile).Funcs(funcs).ParseFS(templateFS, "templates/"+layoutFile, "templates/"+name))
+	result := make(map[string]*template.Template)
+	for _, name := range []string{pageWelcome, pageLogin, pageMessage} {
+		result[name] = parse("templates/"+layoutFile, "templates/"+name)
+	}
+	for _, name := range []string{pageCalendar, pageTransactions, pageBalance, pageHistory} {
+		result[name] = parse("templates/"+layoutFile, "templates/"+spaceFile, "templates/"+name)
 	}
 	return result
 }

@@ -95,6 +95,8 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 		categoryModule.SuggestUsecase(),
 		transactionModule.RecordUsecase(),
 		transactionModule.AmendUsecase(),
+		settlementModule.RecordUsecase(),
+		settlementModule.AmendUsecase(),
 	)
 
 	webSessionModule := websessionusecase.NewModule(
@@ -118,6 +120,10 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 		spaceModule.AddExpenseUsecase(),
 		spaceModule.UpdateExpenseUsecase(),
 		spaceModule.DeleteExpenseUsecase(),
+		spaceModule.FindSettlementUsecase(),
+		spaceModule.AddSettlementUsecase(),
+		spaceModule.UpdateSettlementUsecase(),
+		spaceModule.DeleteSettlementUsecase(),
 	)
 
 	// setup delivery

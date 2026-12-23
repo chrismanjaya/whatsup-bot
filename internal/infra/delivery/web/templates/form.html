@@ -1,0 +1,13 @@
+{{define "sheet-head"}}<header>
+      <h1 id="sheet-title">{{.Title}}</h1>
+      <a class="round closes-sheet" href="{{.CloseURL}}" aria-label="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</a>
+    </header>{{end}}
+
+{{define "amount-field"}}<label class="amount-field"><span class="hidden-label">Amount in rupiah</span><span aria-hidden="true">Rp</span><input name="amount" value="{{.Amount}}" inputmode="decimal" maxlength="30" placeholder="0" autocomplete="off" required{{if eq .ErrorField "amount"}} aria-invalid="true" aria-describedby="form-error"{{end}}{{if or .IsNew (eq .ErrorField "amount")}} autofocus{{end}}></label>{{end}}
+
+{{define "date-field"}}<label class="line">{{template "icon" "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"}}<span class="hidden-label">Date</span><input name="date" type="date" value="{{.Date}}"{{if .MinDate}} min="{{.MinDate}}"{{end}} max="{{.MaxDate}}" required{{if eq .ErrorField "date"}} aria-invalid="true" aria-describedby="form-error"{{end}}></label>{{end}}
+
+{{define "form-actions"}}<footer>
+        <button class="button" type="submit">{{.SubmitText}}</button>
+        {{if .DeleteAction}}<button class="text-action danger" type="submit" formaction="{{.DeleteAction}}" formnovalidate>Delete</button>{{end}}
+      </footer>{{end}}

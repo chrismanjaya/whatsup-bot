@@ -38,8 +38,9 @@ type (
 
 	// MemberRef names the other member. Empty: whoever the balance says it is.
 	MemberRef struct {
-		JIDs []string // the mentioned member; every ID WhatsApp knows them by
-		Name string   // as typed, when nobody was mentioned
+		UserID int64    // picked on the website
+		JIDs   []string // the mentioned member; every ID WhatsApp knows them by
+		Name   string   // as typed, when nobody was mentioned
 	}
 
 	RecordResult struct {
@@ -55,7 +56,7 @@ type (
 )
 
 func (r MemberRef) isEmpty() bool {
-	return len(r.JIDs) == 0 && r.Name == ""
+	return r.UserID == 0 && len(r.JIDs) == 0 && r.Name == ""
 }
 
 func (uc *Record) Execute(ctx context.Context, req RecordRequest) (*RecordResult, error) {
@@ -179,8 +180,12 @@ func findUser(balance *Balance, userID int64) (*domain.User, error) {
 	return nil, util.Wrap(constant.ErrMemberNotFound, "user is not a member")
 }
 
-// findMember looks the member up by mention, else by full name, else by first name. A name that fits two members is unclear.
+// findMember looks the member up by ID or mention, else by full name, else by first name. A name that fits two members is unclear.
 func findMember(balance *Balance, ref MemberRef) (*domain.User, error) {
+	if ref.UserID != 0 {
+		return findUser(balance, ref.UserID)
+	}
+
 	if len(ref.JIDs) > 0 {
 		for _, member := range balance.Members {
 			for _, jid := range ref.JIDs {

@@ -72,11 +72,13 @@ func newSite(t *testing.T) *site {
 	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(db), websessionrepo.NewRepo(db), users, siteURL)
 	settlements := settlementrepo.NewRepo(db, domain.EventSourceWhatsApp)
 	transactions := transactionrepo.NewRepo(db, domain.EventSourceWhatsApp)
-	balance := settlementuc.NewGetBalance(groups, settlements, transactions)
+	settling := settlementuc.NewModule(groups, settlements, transactions)
+	balance := settling.GetBalanceUsecase()
 	recording := transactionuc.NewModule(transactions)
 	spaces := spaceuc.NewModule(
 		eventrepo.NewRepo(db), groups, settlements, transactions, balance,
 		categoryuc.NewModule(transactions, nil).SuggestUsecase(), recording.RecordUsecase(), recording.AmendUsecase(),
+		settling.RecordUsecase(), settling.AmendUsecase(),
 	)
 	handler := NewHandler(Config{}, service.NewWeb(
 		sessions.FindLoginUsecase(),
@@ -91,6 +93,10 @@ func newSite(t *testing.T) *site {
 		spaces.AddExpenseUsecase(),
 		spaces.UpdateExpenseUsecase(),
 		spaces.DeleteExpenseUsecase(),
+		spaces.FindSettlementUsecase(),
+		spaces.AddSettlementUsecase(),
+		spaces.UpdateSettlementUsecase(),
+		spaces.DeleteSettlementUsecase(),
 	))
 	handler.now = func() time.Time { return today }
 	server.Config = handler.server

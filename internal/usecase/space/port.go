@@ -22,6 +22,13 @@ type (
 	SettlementRepository interface {
 		// GetListByGroup returns the group's settlements dated since or later; nil: all of them.
 		GetListByGroup(ctx context.Context, groupID int64, since *time.Time) ([]*domain.Settlement, error)
+
+		// FindByID returns nil, nil when the settlement does not exist.
+		FindByID(ctx context.Context, settlementID int64) (*domain.Settlement, error)
+		// FindDeleted returns a deleted settlement as it last was; nil, nil when it is not deleted.
+		FindDeleted(ctx context.Context, settlementID int64) (*domain.Settlement, error)
+		// Restore puts a settlement from FindDeleted back.
+		Restore(ctx context.Context, settlement *domain.Settlement) error
 	}
 
 	TransactionRepository interface {
@@ -52,6 +59,16 @@ type (
 	// Amender changes or deletes an expense with the same rules as WhatsApp.
 	Amender interface {
 		Execute(ctx context.Context, req transaction.AmendRequest) (*transaction.AmendResult, error)
+	}
+
+	// SettlementRecorder saves a payment with the same rules as WhatsApp.
+	SettlementRecorder interface {
+		Execute(ctx context.Context, req settlement.RecordRequest) (*settlement.RecordResult, error)
+	}
+
+	// SettlementAmender changes or deletes a payment with the same rules as WhatsApp.
+	SettlementAmender interface {
+		Execute(ctx context.Context, req settlement.AmendRequest) (*settlement.RecordResult, error)
 	}
 
 	// CategorySuggester picks a category; it always returns a valid one.

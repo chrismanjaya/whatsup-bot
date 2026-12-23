@@ -30,6 +30,12 @@ type Web struct {
 	addExpense    *spaceuc.AddExpense
 	updateExpense *spaceuc.UpdateExpense
 	deleteExpense *spaceuc.DeleteExpense
+
+	// settlement usecase
+	findSettlement   *spaceuc.FindSettlement
+	addSettlement    *spaceuc.AddSettlement
+	updateSettlement *spaceuc.UpdateSettlement
+	deleteSettlement *spaceuc.DeleteSettlement
 }
 
 func NewWeb(
@@ -45,6 +51,10 @@ func NewWeb(
 	addExpense *spaceuc.AddExpense,
 	updateExpense *spaceuc.UpdateExpense,
 	deleteExpense *spaceuc.DeleteExpense,
+	findSettlement *spaceuc.FindSettlement,
+	addSettlement *spaceuc.AddSettlement,
+	updateSettlement *spaceuc.UpdateSettlement,
+	deleteSettlement *spaceuc.DeleteSettlement,
 ) *Web {
 	return &Web{
 		findLogin:    findLogin,
@@ -60,6 +70,11 @@ func NewWeb(
 		addExpense:    addExpense,
 		updateExpense: updateExpense,
 		deleteExpense: deleteExpense,
+
+		findSettlement:   findSettlement,
+		addSettlement:    addSettlement,
+		updateSettlement: updateSettlement,
+		deleteSettlement: deleteSettlement,
 	}
 }
 
@@ -126,4 +141,27 @@ func (s *Web) DeleteExpense(ctx context.Context, user *domain.User, group *domai
 // UndoDeleteExpense puts a deleted expense back, and returns it.
 func (s *Web) UndoDeleteExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64) (*domain.Transaction, error) {
 	return s.deleteExpense.Undo(ctx, user, group, id)
+}
+
+// The methods below act on one settlement of the group.
+
+func (s *Web) FindSettlement(ctx context.Context, user *domain.User, group *domain.Group, id int64) (*spaceuc.SettlementResult, error) {
+	return s.findSettlement.Execute(ctx, user, group, id)
+}
+
+func (s *Web) AddSettlement(ctx context.Context, user *domain.User, group *domain.Group, input spaceuc.SettlementInput, now time.Time) (*domain.Settlement, error) {
+	return s.addSettlement.Execute(ctx, user, group, input, now)
+}
+
+func (s *Web) UpdateSettlement(ctx context.Context, user *domain.User, group *domain.Group, id, amount int64, date, now time.Time) error {
+	return s.updateSettlement.Execute(ctx, user, group, id, amount, date, now)
+}
+
+func (s *Web) DeleteSettlement(ctx context.Context, user *domain.User, group *domain.Group, id int64) error {
+	return s.deleteSettlement.Execute(ctx, user, group, id)
+}
+
+// UndoDeleteSettlement puts a deleted settlement back, and returns it.
+func (s *Web) UndoDeleteSettlement(ctx context.Context, user *domain.User, group *domain.Group, id int64) (*domain.Settlement, error) {
+	return s.deleteSettlement.Undo(ctx, user, group, id)
 }

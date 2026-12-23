@@ -1,0 +1,38 @@
+{{define "title"}}{{.Title}} · {{.Name}}{{end}}
+
+{{define "body"}}
+<main class="center">
+  <section class="sheet" aria-labelledby="sheet-title">
+    {{template "sheet-head" .}}
+    {{if .Recorder}}
+    <p class="sheet-amount">Rp{{.Amount}}</p>
+    <dl class="sums">
+      <div><dt>From</dt><dd>{{.Payer}}</dd></div>
+      <div><dt>To</dt><dd>{{.Receiver}}</dd></div>
+      <div><dt>Date</dt><dd>{{.DayText}}</dd></div>
+      <div><dt>Group</dt><dd>{{.Name}}</dd></div>
+    </dl>
+    <p class="note">Only {{.Recorder}} can change this payment.</p>
+    {{else}}
+    <p class="note">{{.Note}}</p>
+    <form method="post" action="{{.Action}}">
+      <p class="field-error" id="form-error" role="alert">{{.Error}}</p>
+      {{template "amount-field" .}}
+      {{if .IsNew}}
+      <fieldset class="line pills">{{template "icon" "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"}}<legend class="hidden-label">Who paid</legend>
+        <label><input type="radio" name="received" value=""{{if not .IsReceived}} checked{{end}}><span>I paid</span></label>
+        <label><input type="radio" name="received" value="1"{{if .IsReceived}} checked{{end}}><span>I was paid</span></label>
+      </fieldset>
+      <fieldset class="line pills">{{template "icon" "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0"}}<legend class="hidden-label">With</legend>
+        {{range .Members}}<label><input type="radio" name="member" value="{{.ID}}" required{{if .IsSelected}} checked{{end}}{{if eq $.ErrorField "member"}} aria-describedby="form-error"{{end}}><span>{{template "person" .Person}}{{.Person.Name}}</span></label>{{end}}
+      </fieldset>
+      {{else}}
+      <p class="line">{{template "icon" "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"}}<span>{{.Payment}}</span></p>
+      {{end}}
+      {{template "date-field" .}}
+      {{template "form-actions" .}}
+    </form>
+    {{end}}
+  </section>
+</main>
+{{end}}

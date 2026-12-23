@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	pageWelcome = "welcome.html"
-	pageLogin   = "login.html"
-	pageMessage = "message.html"
-	pageExpense = "expense.html"
+	pageWelcome    = "welcome.html"
+	pageLogin      = "login.html"
+	pageMessage    = "message.html"
+	pageExpense    = "expense.html"
+	pageSettlement = "settlement.html"
 
 	// the views of a space
 	pageCalendar     = "calendar.html"
@@ -26,6 +27,7 @@ const (
 
 	layoutFile = "layout.html"
 	spaceFile  = "space.html"
+	formFile   = "form.html" // what the forms share
 
 	staticCacheControl = "public, max-age=31536000, immutable"
 )
@@ -102,8 +104,11 @@ func parsePages() map[string]*template.Template {
 	}
 
 	result := make(map[string]*template.Template)
-	for _, name := range []string{pageWelcome, pageLogin, pageMessage, pageExpense} {
+	for _, name := range []string{pageWelcome, pageLogin, pageMessage} {
 		result[name] = parse("templates/"+layoutFile, "templates/"+name)
+	}
+	for _, name := range []string{pageExpense, pageSettlement} {
+		result[name] = parse("templates/"+layoutFile, "templates/"+formFile, "templates/"+name)
 	}
 	for _, name := range []string{pageCalendar, pageTransactions, pageBalance, pageHistory} {
 		result[name] = parse("templates/"+layoutFile, "templates/"+spaceFile, "templates/"+name)

@@ -2,12 +2,13 @@ package settlement
 
 import (
 	"context"
+	"time"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
 )
 
-// Amend changes the amount of a settlement, or deletes it.
+// Amend changes the amount or date of a settlement, or deletes it.
 type Amend struct {
 	balance        *GetBalance
 	settlementRepo SettlementRepository
@@ -20,12 +21,14 @@ func NewAmend(balance *GetBalance, settlementRepo SettlementRepository) *Amend {
 	}
 }
 
-// AmendRequest changes the settlement whose confirmation is MessageID. User must have recorded it, in Group.
+// AmendRequest changes Target, or the settlement whose confirmation is MessageID when Target is nil. User must have recorded it, in Group.
 type AmendRequest struct {
 	User      *domain.User
 	Group     *domain.Group
+	Target    *domain.Settlement
 	MessageID string
-	Amount    int64 // ignored when IsDelete
+	Amount    int64      // ignored when IsDelete
+	Date      *time.Time // nil: keep it
 	IsDelete  bool
 }
 
@@ -75,9 +78,12 @@ func (uc *Amend) Execute(ctx context.Context, req AmendRequest) (*RecordResult, 
 
 func (uc *Amend) apply(ctx context.Context, req AmendRequest) (*domain.Settlement, error) {
 	// find settlement
-	target, err := uc.settlementRepo.FindByMessage(ctx, req.MessageID)
-	if err != nil {
-		return nil, util.WrapStd(constant.ErrInternal, "lookup settlement failed", err)
+	target := req.Target
+	if target == nil {
+		var err error
+		if target, err = uc.settlementRepo.FindByMessage(ctx, req.MessageID); err != nil {
+			return nil, util.WrapStd(constant.ErrInternal, "lookup settlement failed", err)
+		}
 	}
 	if target == nil {
 		return nil, util.Wrap(constant.ErrSettlementNotFound, "settlement not found")
@@ -102,10 +108,14 @@ func (uc *Amend) apply(ctx context.Context, req AmendRequest) (*domain.Settlemen
 	if !isValidAmount(req.Amount) {
 		return nil, util.Wrap(constant.ErrInvalidTransactionAmount, "amount out of range")
 	}
-	if err := uc.settlementRepo.UpdateAmount(ctx, target.ID, req.Amount); err != nil {
+	updated := *target
+	updated.Amount = req.Amount
+	if req.Date != nil {
+		updated.SettlementDate = *req.Date
+	}
+	if err := uc.settlementRepo.Update(ctx, updated.ID, updated.Amount, updated.SettlementDate); err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "update settlement failed", err)
 	}
-	target.Amount = req.Amount
 
-	return target, nil
+	return &updated, nil
 }

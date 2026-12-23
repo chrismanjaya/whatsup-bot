@@ -18,7 +18,7 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 | Paging | Reply to the `PAGE n/N` message: `next` / `lanjut`, `prev` / `kembali` | |
 | Group split | `split` in a group chat | This month's expenses per member, plus the running balance. |
 | Settle up | `settle`, `settle 150rb`, `settle all` or `lunas`, `settle 150rb from @name`, in a group chat | Shows or records payments between members, without AI. Reply to the confirmation with a new amount or `delete`; only the person who recorded it can. |
-| Website | `web`, `web logout` | Calendar, transactions, balance and history of your groups, plus your private expenses under Personal. Add, change, move and delete your own expenses there too. `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
+| Website | `web`, `web logout` | Calendar, transactions, balance and history of your groups, plus your private expenses under Personal. Add, change, move and delete your own expenses there too, and settle up. `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
 | Persona replies | Automatic | Errors and quips come from Frankie's message pools, without repeating the last variant. |
 
 Supported categories (single source of truth: `internal/domain/category.go`): food, groceries, household supplies, medicine, health, electronics, fashion, hobby, entertainment, transport, utilities, education, housing, tax, insurance, debt, salary, investment, gift, transfer, other.
@@ -46,7 +46,7 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │   transaction (record, amend) · settlement (balance, split, record) │
 │   report (summary, detail)                                          │
 │   user (register, validate) · group (validate, open)                │
-│   space (read a group or Personal, change expenses, on web)         │
+│   space (read a group or Personal, change expenses, settle, on web) │
 │   category (pick one for an expense added on web)                   │
 │   websession (sign-in links, sessions)                              │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
@@ -241,7 +241,9 @@ The website shows one space at a time:
 
 `?date=2026-12` or `?date=2026-12-22` picks the month or day, `hide_member`, `hide_category` and `q` filter it. Income isn't shown. Pages load one month at a time and are compressed, because the VM's free outgoing traffic is limited.
 
-**Changing expenses.** The forms post to `/groups/{id}/expenses` or `/personal/expenses`. Only the person who recorded an expense can change it; the usecases in `internal/usecase/space` check that and the membership on every request. Changes follow the same rules as in WhatsApp and are saved in `events`, which is also what undoing a delete reads. They aren't posted in the WhatsApp group. Settlements can't be changed on the website yet.
+**Changing expenses.** The forms post to `/groups/{id}/expenses` or `/personal/expenses`. Only the person who recorded an expense can change it; the usecases in `internal/usecase/space` check that and the membership on every request. Changes follow the same rules as in WhatsApp and are saved in `events`, which is also what undoing a delete reads. They aren't posted in the WhatsApp group.
+
+**Settling up.** The Balance tab opens a form with the person and amount owed filled in; it posts to `/groups/{id}/settlements`. Either side of a payment can record it, and only the one who did can change its amount and date, delete it or undo that. A payment can't be dated before the group's `balance_since`, because it wouldn't count. Recording goes through the same usecases as `settle` in WhatsApp.
 
 **Category.** An expense added without one gets the category its owner last used for the same description. If there is none, Gemini picks it, with at most 4 calls a minute and 5 seconds of waiting. Otherwise it becomes `other`. The unit reads `GEMINI_API_KEY` from `~/whatsup-bot.env`, like the bot.
 

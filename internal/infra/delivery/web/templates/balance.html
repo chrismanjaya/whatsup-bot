@@ -3,9 +3,10 @@
 <div class="balance">
   <section class="tile">
     {{range .Transfers}}<p class="transfer {{.Tone}}"><span>{{.Text}}</span><strong>{{.Amount}}</strong></p>
+    {{if .SettleURL}}<a class="button settle opens-sheet" href="{{.SettleURL}}">Settle up</a>{{end}}
     {{else}}<p class="settled">Everyone is settled up</p>{{end}}
     <p class="note">{{.Note}}</p>
-    {{if .Transfers}}<p class="note">After paying, send <code>settle</code> in your WhatsApp group to record it.</p>{{end}}
+    {{if .RecordURL}}<a class="text-button opens-sheet" href="{{.RecordURL}}">Record a payment</a>{{end}}
   </section>
   <section class="tile">
     <h2>How your balance adds up</h2>

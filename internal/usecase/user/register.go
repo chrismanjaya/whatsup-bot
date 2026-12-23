@@ -2,12 +2,16 @@ package user
 
 import (
 	"context"
+	"net/mail"
 	"strings"
+	"unicode/utf8"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/persona"
 	"whatsupbot/internal/util"
 )
+
+const maxNameLength = 50
 
 type Register struct {
 	userRepo UserRepository
@@ -29,9 +33,10 @@ func (uc *Register) Execute(ctx context.Context, jid, rawText string) (*domain.U
 	}
 
 	// register new user
-	newUser := constractUser(jid, rawText)
+	newUser := constructUser(jid, rawText)
 	if newUser == nil {
-		return nil, util.WrapStd(constant.ErrInternal, "invalid user message", nil)
+		// the reply for this code shows how to register
+		return nil, util.Wrap(constant.ErrUserNotRegister, "invalid register message")
 	}
 
 	if err = uc.userRepo.Create(ctx, newUser); err != nil {
@@ -41,16 +46,33 @@ func (uc *Register) Execute(ctx context.Context, jid, rawText string) (*domain.U
 	return newUser, nil
 }
 
-func constractUser(jid, rawText string) *domain.User {
-	parts := strings.Fields(rawText)
-	if len(parts) < 3 {
+// constructUser reads "register <name> [email]". The name may be several words; the email is optional because everyone in a group can see it. It returns nil when the name is missing or too long, or the email is malformed.
+func constructUser(jid, rawText string) *domain.User {
+	words := strings.Fields(rawText)
+	if len(words) < 2 {
+		return nil
+	}
+	words = words[1:] // drop the command
+
+	// take the email, if any
+	email := ""
+	if last := words[len(words)-1]; strings.Contains(last, "@") {
+		if _, err := mail.ParseAddress(last); err != nil {
+			return nil
+		}
+		email = last
+		words = words[:len(words)-1]
+	}
+
+	name := strings.Join(words, " ")
+	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
 		return nil
 	}
 
 	return &domain.User{
 		JID:     jid,
-		Name:    parts[1],
-		Email:   parts[2],
+		Name:    name,
+		Email:   email,
 		Persona: string(persona.DefaultID),
 	}
 }

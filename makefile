@@ -1,6 +1,7 @@
 APP_NAME   := whatsupbot
 CMD_DIR    := ./cmd/bot
 MCP_CMD_DIR := ./cmd/mcp
+BACKUP_CMD_DIR := ./cmd/backup
 BIN_DIR    := bin
 BIN        := $(BIN_DIR)/$(APP_NAME)
 MCP_BIN    := $(BIN_DIR)/$(APP_NAME)-mcp
@@ -35,6 +36,10 @@ run: ## Run the bot locally
 .PHONY: run-mcp
 run-mcp: ## Run the MCP server locally
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) run $(GOFLAGS) $(MCP_CMD_DIR)
+
+.PHONY: backup
+backup: ## Back up the local app DB into backups/
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) run $(GOFLAGS) $(BACKUP_CMD_DIR)
 
 .PHONY: build
 build: ## Build bot and MCP server binaries into bin/

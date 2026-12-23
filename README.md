@@ -10,7 +10,7 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 
 | Feature | How to use it | Notes |
 |---|---|---|
-| Register | `register <name> <email>` | Required before anything else. |
+| Register | `register <name>` | Required before anything else. In a group it also makes you a member. An email can follow the name, but is optional. |
 | Record a transaction | `buy coffee 5K today`, `gaji 10jt`, `makan siang 35rb kemarin` | Gemini extracts type, amount, category, description and date. Relative dates are resolved in Asia/Jakarta. |
 | Update / delete | Reply to a transaction confirmation: `actually 15k`, `ubah kategori jadi food`, `hapus` | Only the user who recorded it can change it. |
 | Summary report | `summary this month`, `laporan minggu ini`, `rekap agustus` | Expense and income totals, top category, biggest transaction, every line in the period. Max 1 month. |
@@ -100,6 +100,8 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 |---|---|---|---|
 | `GEMINI_API_KEY` | yes | — | Gemini API key. Never commit it. |
 | `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Lite-tier models have far higher free quotas than Flash. |
+| `BACKUP_DIR` | no | `backups` | Where `cmd/backup` puts its copies. |
+| `BACKUP_KEEP_DAYS` | no | `14` | Older copies are deleted. |
 | App DB path | — | `whatsup.db` | Hardcoded today (move to `APP_DB_PATH`). |
 | WhatsApp store path | — | `whatsmeow.db` | Hardcoded today (move to `WA_STORE_PATH`). |
 
@@ -108,6 +110,7 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 |---|---|
 | `make run` | Run the bot |
 | `make build` / `make build-linux` | Build to `bin/` (Linux cross-compile needs a cgo cross toolchain) |
+| `make backup` | Copy the app DB into `backups/` |
 | `make test` / `make cover` | Tests with the race detector / coverage report |
 | `make fmt` / `make vet` / `make lint` | Format, vet, golangci-lint |
 | `make check` | fmt + vet + lint + test |
@@ -118,14 +121,18 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 
 ## Data model
 
-The schema is created on startup (`internal/infra/storage/sqlite/const.go`, `CREATE TABLE IF NOT EXISTS`). There are no migrations yet: a schema change means editing that file and recreating `whatsup.db`.
+The schema is created on startup (`internal/infra/storage/sqlite/const.go`, `CREATE TABLE IF NOT EXISTS`). A new column also goes in `columnMigrations` (`migrate.go`), which adds it to existing databases on start. Only add tables and columns, so the previous version still runs after a rollback.
 
 | Table | Key columns |
 |---|---|
 | `users` | `id`, `jid` (unique), `name`, `email`, `register_at` |
-| `groups` | `id`, `jid` (unique), `name`, `created_at` |
-| `group_members` | `(group_id, user_id)` PK |
+| `groups` | `id`, `jid` (unique), `name`, `created_at`, `balance_since` (not used yet) |
+| `group_members` | `(group_id, user_id)` PK, `split_from` (the day they joined; empty for older members; not used yet) |
 | `transactions` | `id`, `user_id`, `type` (`CR`/`DB`), `amount` (int, rupiah), `category`, `is_shared`, `group_id`, `message_id` (unique, the bot's confirmation message), `transaction_date` (user-stated), `created_at` (audit) |
+| `events` | History of every transaction change: `action` (`add`/`update`/`delete`/`restore`), `source` (`whatsapp`/`web`), `actor_id`, and `before`/`after` JSON snapshots |
+| `settlements`, `login_tokens`, `web_sessions` | Not used yet: for settle up and the web interface |
+
+The transaction repository writes the event in the same database transaction as the change, so an entry can't change without a record of it.
 
 `transaction_date` is when the money moved, as the user stated it (it can be backdated). `created_at` is when the row was written. Don't conflate them.
 
@@ -155,22 +162,35 @@ Defined in `internal/constant/error.go`. Users see a Frankie message chosen by c
 
 ## Deployment
 
-Two binaries share one SQLite file (`whatsup.db`, WAL mode so the MCP server reads while the bot writes):
+Three binaries share one SQLite file (`whatsup.db`, WAL mode so the MCP server reads while the bot writes):
 
 | Binary | Source | systemd unit | Listens |
 |---|---|---|---|
 | `whatsup-bot` | `cmd/bot` | `whatsup-bot` | WhatsApp only |
 | `whatsup-bot-mcp` | `cmd/mcp` | `whatsup-bot-mcp` ([`deploy/whatsup-bot-mcp.service`](deploy/whatsup-bot-mcp.service)) | `127.0.0.1:8080`, behind Caddy |
+| `whatsup-bot-backup` | `cmd/backup` | `whatsup-bot-backup.timer`, daily at 03:00 WIB ([`deploy/whatsup-bot-backup.service`](deploy/whatsup-bot-backup.service)) | — |
 
 On a push to `main`, `.github/workflows/deploy.yml`:
-1. builds both binaries on the GitHub runner,
+1. builds the binaries on the GitHub runner,
 2. writes `~/whatsup-bot.env` on the GCP VM from GitHub Secrets (`GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_URL`),
-3. copies the bot binary over and restarts the `whatsup-bot` systemd unit, which loads the env through `EnvironmentFile=`,
-4. copies the MCP binary, installs the `whatsup-bot-mcp` unit with the same `User=` and `WorkingDirectory=` as `whatsup-bot`, and restarts it.
+3. installs the backup timer and backs up the database; if that fails, the deploy stops and the running bot is untouched,
+4. replaces the bot binary and restarts the `whatsup-bot` systemd unit, which loads the env through `EnvironmentFile=`,
+5. replaces the MCP binary, installs the `whatsup-bot-mcp` unit with the same `User=` and `WorkingDirectory=` as `whatsup-bot`, and restarts it.
 
 Required secrets: `GCP_SSH_PRIVATE_KEY`, `GCP_VM_IP`, `GCP_VM_USER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_URL` (public URL users connect to, e.g. `https://mcp.example.com/mcp`). Set configuration only through secrets, never by hand on the VM.
 
 One-time Caddy setup on the VM: add the site block from [`deploy/Caddyfile`](deploy/Caddyfile) to `/etc/caddy/Caddyfile` with your domain, then `sudo systemctl reload caddy`.
+
+### Restore a backup
+
+Backups are in `backups/` next to `whatsup.db` on the VM, named by UTC time and kept for 14 days. They are on the same disk, so they cover a bad change, not a lost VM. In the bot's working directory:
+
+```bash
+sudo systemctl stop whatsup-bot whatsup-bot-mcp
+mkdir -p replaced && mv whatsup.db whatsup.db-wal whatsup.db-shm replaced/   # -wal and -shm may not exist
+cp backups/whatsup-YYYYMMDD-HHMMSS.db whatsup.db
+sudo systemctl start whatsup-bot whatsup-bot-mcp
+```
 
 ### MCP access
 

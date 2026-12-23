@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"whatsupbot/internal/config"
+	"whatsupbot/internal/domain"
 	whatsappHandler "whatsupbot/internal/infra/delivery/whatsapp"
 
 	"whatsupbot/internal/infra/external/gemini"
@@ -40,7 +41,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 
 	// setup repository
 	userRepo := userRepo.NewRepo(sqliteClient.Client())
-	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client())
+	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	groupRepo := groupRepo.NewRepo(sqliteClient.Client())
 	mcpTokenRepo := mcpTokenRepo.NewRepo(sqliteClient.Client())
 

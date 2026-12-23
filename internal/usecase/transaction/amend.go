@@ -2,6 +2,7 @@ package transaction
 
 import (
 	"context"
+	"time"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
@@ -9,6 +10,7 @@ import (
 
 type Amend struct {
 	transactionRepo TransactionRepository
+	now             func() time.Time
 }
 
 func NewAmend(
@@ -16,6 +18,7 @@ func NewAmend(
 ) *Amend {
 	return &Amend{
 		transactionRepo: transactionRepo,
+		now:             time.Now,
 	}
 }
 
@@ -124,6 +127,11 @@ func (uc *Amend) DeleteTransaction(ctx context.Context, existing *domain.Transac
 }
 
 func (uc *Amend) UpdateTransaction(ctx context.Context, existing *domain.Transaction, change TransactionDraft) (*AmendResult, error) {
+	// validate change
+	if err := validateChange(change, uc.now()); err != nil {
+		return nil, util.Wrap(err, "validate change failed")
+	}
+
 	updatedTransaction := constructUpdatedTransaction(existing, change)
 	if err := uc.transactionRepo.Update(ctx, updatedTransaction); err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "update transaction failed", err)
@@ -133,6 +141,19 @@ func (uc *Amend) UpdateTransaction(ctx context.Context, existing *domain.Transac
 		Outcome:     AmendOutcomeUpdated,
 		Transaction: updatedTransaction,
 	}, nil
+}
+
+// validateChange applies the same limits as recording, to the changed fields only: a zero amount or a nil date means unchanged.
+func validateChange(change TransactionDraft, now time.Time) error {
+	if change.Amount < 0 || change.Amount > maxTransactionAmount {
+		return util.Wrap(constant.ErrInvalidTransactionAmount, "amount out of range")
+	}
+
+	if change.Date != nil && isAfterDay(*change.Date, now) {
+		return util.Wrap(constant.ErrFutureTransactionDate, "transaction date in the future")
+	}
+
+	return nil
 }
 
 // constructUpdatedTransaction copies existing and applies every set (non-zero, valid) field of change.

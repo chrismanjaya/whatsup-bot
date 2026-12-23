@@ -1,0 +1,17 @@
+# Daily copy of whatsup.db, started by whatsup-bot-backup.timer and before every
+# deploy. Installed by .github/workflows/deploy.yml, which fills __USER__ and
+# __WORKDIR__ from the whatsup-bot unit.
+[Unit]
+Description=WhatsUp bot database backup
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__WORKDIR__
+ExecStart=__WORKDIR__/whatsup-bot-backup
+
+# hardening: only needs its working directory (sqlite + WAL files, backups/)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=__WORKDIR__

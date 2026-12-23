@@ -16,6 +16,9 @@ const (
 	// 12s keeps record parsing at 5 requests per minute, the Gemini free-tier limit.
 	defaultRecordBatchInterval = 12 * time.Second
 	defaultRecordBatchMaxSize  = 20
+
+	defaultBackupDir      = "backups"
+	defaultBackupKeepDays = 14
 )
 
 // Config holds everything read from the environment at startup. In
@@ -103,6 +106,30 @@ func LoadMCP() (MCPConfig, error) {
 	}
 	if cfg.Addr == "" {
 		cfg.Addr = defaultMCPAddr
+	}
+	return cfg, nil
+}
+
+// BackupConfig holds everything the backup command reads from the environment.
+type BackupConfig struct {
+	AppDBPath string
+	Dir       string
+	KeepDays  int // older backups are deleted
+}
+
+// LoadBackup reads the backup environment and applies defaults.
+func LoadBackup() (BackupConfig, error) {
+	cfg := BackupConfig{
+		AppDBPath: "whatsup.db",
+		Dir:       os.Getenv("BACKUP_DIR"),
+	}
+	if cfg.Dir == "" {
+		cfg.Dir = defaultBackupDir
+	}
+
+	var err error
+	if cfg.KeepDays, err = positiveIntEnv("BACKUP_KEEP_DAYS", defaultBackupKeepDays); err != nil {
+		return BackupConfig{}, err
 	}
 	return cfg, nil
 }

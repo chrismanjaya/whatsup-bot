@@ -30,7 +30,7 @@ func TestGetListByPeriodScope(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	repo := transaction.NewRepo(db)
+	repo := transaction.NewRepo(db, domain.EventSourceWhatsApp)
 	g1, g2 := int64(10), int64(20)
 	day := time.Date(2026, 12, 5, 12, 0, 0, 0, util.Jakarta)
 

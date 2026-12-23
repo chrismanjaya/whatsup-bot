@@ -2,24 +2,20 @@ package transaction
 
 import (
 	"context"
-	"whatsupbot/internal/constant"
+	"database/sql"
+	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
 )
 
 const deleteQuery = `DELETE FROM transactions WHERE id = ?`
 
 func (r *Repository) Delete(ctx context.Context, transactionID int64) error {
-	res, err := r.db.ExecContext(ctx, deleteQuery, transactionID)
-	if err != nil {
-		return util.Wrap(err, "delete transaction failed")
-	}
-	count, err := res.RowsAffected()
-	if err != nil {
-		return util.Wrap(err, "rows affected")
-	}
-	if count == 0 {
-		return util.Wrap(constant.ErrTransactionNotFound, "transaction not found")
-	}
+	_, err := r.logChange(ctx, domain.EventActionDelete, transactionID, func(tx *sql.Tx) (int64, error) {
+		if _, err := tx.ExecContext(ctx, deleteQuery, transactionID); err != nil {
+			return 0, util.Wrap(err, "delete transaction failed")
+		}
+		return transactionID, nil
+	})
 
-	return nil
+	return err
 }

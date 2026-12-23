@@ -25,6 +25,7 @@ jobs:
         run: |
           go build -trimpath -o whatsup-bot ./cmd/bot
           go build -trimpath -o whatsup-bot-mcp ./cmd/mcp
+          go build -trimpath -o whatsup-bot-backup ./cmd/backup
 
       - name: Set up SSH
         run: |
@@ -43,6 +44,23 @@ jobs:
           scp -i ~/.ssh/id_rsa whatsup-bot ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot.new
           scp -i ~/.ssh/id_rsa whatsup-bot-mcp ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-mcp.new
           scp -i ~/.ssh/id_rsa deploy/whatsup-bot-mcp.service ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-mcp.service.tmpl
+          scp -i ~/.ssh/id_rsa whatsup-bot-backup ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.new
+          scp -i ~/.ssh/id_rsa deploy/whatsup-bot-backup.service ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.service.tmpl
+          scp -i ~/.ssh/id_rsa deploy/whatsup-bot-backup.timer ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.timer
+
+      # runs before the new bot starts, because starting it can change the schema: a failed backup stops the deploy
+      - name: Install backup timer and back up the database
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }} 'set -e
+            BOT_USER=$(systemctl show -p User --value whatsup-bot)
+            BOT_WORKDIR=$(systemctl show -p WorkingDirectory --value whatsup-bot)
+            if [ -z "$BOT_USER" ] || [ -z "$BOT_WORKDIR" ]; then echo "whatsup-bot unit must set User= and WorkingDirectory=" >&2; exit 1; fi
+            mv ~/whatsup-bot/whatsup-bot-backup.new "$BOT_WORKDIR/whatsup-bot-backup" && chmod +x "$BOT_WORKDIR/whatsup-bot-backup"
+            sed -e "s|__USER__|$BOT_USER|g" -e "s|__WORKDIR__|$BOT_WORKDIR|g" ~/whatsup-bot/whatsup-bot-backup.service.tmpl | sudo tee /etc/systemd/system/whatsup-bot-backup.service > /dev/null
+            sudo tee /etc/systemd/system/whatsup-bot-backup.timer < ~/whatsup-bot/whatsup-bot-backup.timer > /dev/null
+            sudo systemctl daemon-reload
+            if [ -f "$BOT_WORKDIR/whatsup.db" ]; then sudo systemctl start whatsup-bot-backup.service; fi
+            sudo systemctl enable --now whatsup-bot-backup.timer'
 
       - name: Replace bot binary and restart service
         run: |

@@ -1,0 +1,12 @@
+# Runs whatsup-bot-backup.service every night. Installed by
+# .github/workflows/deploy.yml.
+[Unit]
+Description=Daily WhatsUp bot database backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Jakarta
+# catch up if the VM was off at 03:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

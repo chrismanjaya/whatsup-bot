@@ -90,7 +90,7 @@ type IncomingMessage struct {
 	QuotedText string
 	IsReply    bool
 	IsGroup    bool
-	GroupName  string
+	GroupName  string // empty when unknown
 }
 
 var (
@@ -143,7 +143,7 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	// process action
 	switch action {
 	case predictionuc.ACTION_REGISTRATION:
-		return s.RegisterUser(ctx, message.SenderJID, message.Text)
+		return s.RegisterUser(ctx, message)
 
 	case predictionuc.ACTION_SUMMARY:
 		return s.GetSummaryReport(ctx, message.SenderJID, message.Text, user, group)
@@ -172,9 +172,19 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	}
 }
 
-func (s *Chatbot) RegisterUser(ctx context.Context, jid, rawText string) []render.Reply {
-	registeredUser, err := s.registerUser.Execute(ctx, jid, rawText)
+// RegisterUser registers the sender. In a group they also join it at once: the group check before this ran while they were still unknown.
+func (s *Chatbot) RegisterUser(ctx context.Context, message *IncomingMessage) []render.Reply {
+	jid := message.SenderJID
+
+	registeredUser, err := s.registerUser.Execute(ctx, jid, message.Text)
 	if err == nil && registeredUser != nil {
+		if message.IsGroup {
+			// not fatal: their next message in the group adds them too
+			if _, err := s.validateGroup.Execute(ctx, message.ChatJID, jid, message.GroupName); err != nil {
+				util.LogError("join group after register failed", err, "user_id", registeredUser.ID)
+			}
+		}
+
 		registerResponse := render.NewRegisterResponseSuccess(
 			ctx,
 			registeredUser,

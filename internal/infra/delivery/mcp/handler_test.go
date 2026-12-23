@@ -39,7 +39,7 @@ func newTestServer(t *testing.T) (string, string) {
 		t.Fatalf("seed transactions: %v", err)
 	}
 
-	userRepo, transactionRepo, mcpTokenRepo := userrepo.NewRepo(db), transactionrepo.NewRepo(db), mcptokenrepo.NewRepo(db)
+	userRepo, transactionRepo, mcpTokenRepo := userrepo.NewRepo(db), transactionrepo.NewRepo(db, domain.EventSourceWhatsApp), mcptokenrepo.NewRepo(db)
 	integrationModule := integrationuc.NewModule(mcpTokenRepo, userRepo, "")
 	reportModule := reportuc.NewModule(transactionRepo, userRepo)
 

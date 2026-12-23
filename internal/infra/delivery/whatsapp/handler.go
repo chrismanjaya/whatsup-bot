@@ -34,6 +34,7 @@ const (
 type Handler struct {
 	whatsapp       *whatsapp_client.Client
 	queue          *chatQueue
+	groupNames     *groupNames
 	chatbotService *service.Chatbot
 
 	// record batcher goroutine, started by Connect and drained by Disconnect
@@ -57,6 +58,7 @@ func NewHandler(
 	return &Handler{
 		whatsapp:       whatsapp,
 		queue:          newChatQueue(chatIdle),
+		groupNames:     newGroupNames(whatsapp),
 		chatbotService: chatbotService,
 	}
 }
@@ -96,6 +98,13 @@ func (h *Handler) Disconnect() {
 }
 
 func (h *Handler) handleEvent(event interface{}) {
+	if groupInfo, ok := event.(*events.GroupInfo); ok {
+		if groupInfo.Name != nil {
+			h.groupNames.set(groupInfo.JID, groupInfo.Name.Name)
+		}
+		return
+	}
+
 	eventMessage, ok := event.(*events.Message)
 	if !ok {
 		return
@@ -154,6 +163,10 @@ func (h *Handler) repliedTarget(eventMessage *events.Message, message *service.I
 
 func (h *Handler) process(ctx context.Context, chatJID types.JID, target replyTarget, message *service.IncomingMessage) {
 	h.composing(ctx, chatJID, true)
+
+	if message.IsGroup {
+		message.GroupName = h.groupNames.get(ctx, chatJID)
+	}
 
 	// chatbot service
 	replies := h.chatbotService.ProcessIncomingMessage(ctx, message)
@@ -297,7 +310,6 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		extended   = eventMessage.Message.GetExtendedTextMessage()
 		stanzaID   = ""
 		quotedText = ""
-		groupName  = ""
 
 		isGroup bool
 		isReply bool
@@ -326,9 +338,6 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 	}
 
 	isGroup = strings.HasSuffix(chatJID.String(), "@g.us")
-	if isGroup {
-		groupName = chatJID.String()
-	}
 
 	if stanzaID != "" {
 		isReply = true
@@ -344,6 +353,5 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		QuotedText: quotedText,
 		IsReply:    isReply,
 		IsGroup:    isGroup,
-		GroupName:  groupName,
 	}
 }

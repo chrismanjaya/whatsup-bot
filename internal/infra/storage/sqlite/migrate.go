@@ -17,6 +17,8 @@ type columnMigration struct {
 
 var columnMigrations = []columnMigration{
 	{table: "users", column: "persona", definition: "TEXT NOT NULL DEFAULT 'frankie'"},
+	{table: "groups", column: "balance_since", definition: "TEXT"},
+	{table: "group_members", column: "split_from", definition: "TEXT"},
 }
 
 // migrate adds every missing column in columnMigrations. It is safe to run on every start, and by both the bot and the mcp server.

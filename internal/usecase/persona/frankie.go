@@ -58,11 +58,11 @@ var (
 		constant.ErrUserNotRegister.Code: {
 			Emoji: "🕯️",
 			Messages: []string{
-				"Who... are you? We haven't met yet. Introduce yourself first: *register <name> <email>*",
-				"*sniffs* ...a stranger! Frankie only works for registered bosses. Type: *register <name> <email>*",
-				"Hi! I'd love to help, but I don't know you yet. Register first: *register <name> <email>*",
-				"My lab, my rules: no name, no ledger. Type: *register <name> <email>*",
-				"Frankie doesn't recognize this face. Let's fix that: *register <name> <email>*",
+				"Who... are you? We haven't met yet. Introduce yourself first: *register <name>*",
+				"*sniffs* ...a stranger! Frankie only works for registered bosses. Type: *register <name>*",
+				"Hi! I'd love to help, but I don't know you yet. Register first: *register <name>*",
+				"My lab, my rules: no name, no ledger. Type: *register <name>*",
+				"Frankie doesn't recognize this face. Let's fix that: *register <name>*",
 			},
 		},
 		constant.ErrAlreadyRegister.Code: {

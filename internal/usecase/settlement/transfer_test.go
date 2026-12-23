@@ -1,60 +1,9 @@
-package transaction
+package settlement
 
 import (
 	"math/rand"
 	"testing"
-
-	"whatsupbot/internal/domain"
 )
-
-func TestDoSplitTransaction(t *testing.T) {
-	members := []*domain.User{
-		{ID: 1, Name: "chris"},
-		{ID: 2, Name: "cookie"},
-	}
-	txs := []*domain.Transaction{
-		{UserID: 2, Type: domain.Expense, Amount: 50000},
-		{UserID: 2, Type: domain.Income, Amount: 999}, // income is ignored
-	}
-
-	got, err := doSplitTransaction(txs, members)
-	if err != nil {
-		t.Fatalf("doSplitTransaction: %v", err)
-	}
-
-	if got.Total != 50000 || got.Share != 25000 {
-		t.Fatalf("total/share = %d/%d, want 50000/25000", got.Total, got.Share)
-	}
-	if got.MemberShares[0].Balance != -25000 || got.MemberShares[1].Balance != 25000 {
-		t.Fatalf("balances = %+v, want chris -25000 and cookie +25000", got.MemberShares)
-	}
-	want := Settlement{From: "chris", To: "cookie", Amount: 25000}
-	if len(got.Settlements) != 1 || got.Settlements[0] != want {
-		t.Fatalf("settlements = %+v, want [%+v]", got.Settlements, want)
-	}
-}
-
-func TestDoSplitTransactionUnevenTotal(t *testing.T) {
-	members := []*domain.User{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}, {ID: 3, Name: "c"}}
-	txs := []*domain.Transaction{{UserID: 1, Type: domain.Expense, Amount: 100}}
-
-	got, err := doSplitTransaction(txs, members)
-	if err != nil {
-		t.Fatalf("doSplitTransaction: %v", err)
-	}
-
-	// 100 / 3: one member pays 34, the others 33, and a receives everything back
-	var paid int64
-	for _, s := range got.Settlements {
-		if s.To != "a" {
-			t.Fatalf("unexpected settlement %+v", s)
-		}
-		paid += s.Amount
-	}
-	if paid != 100-34 {
-		t.Fatalf("a gets back %d, want %d", paid, 100-34)
-	}
-}
 
 func TestSettle(t *testing.T) {
 	tests := []struct {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 	"whatsupbot/internal/util"
 )
 
@@ -43,6 +44,51 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	}
 
 	return nil
+}
+
+// balanceStartVersion is the PRAGMA user_version once startBalances has run.
+const balanceStartVersion = 1
+
+// startBalances makes every group that existed before settle up count its running balance from the first of the current month: older debts were settled outside the app. It runs once per database, so a group created later counts everything, and a restart next month changes nothing.
+func startBalances(ctx context.Context, db *sql.DB, now time.Time) error {
+	version, err := userVersion(ctx, db)
+	if err != nil || version >= balanceStartVersion {
+		return err
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return util.Wrap(err, "begin balance start failed")
+	}
+	defer tx.Rollback() // no effect after commit
+
+	// another process may have done it between the check and the lock
+	if version, err = userVersion(ctx, tx); err != nil || version >= balanceStartVersion {
+		return err
+	}
+
+	startOfMonth := now.In(util.Jakarta).Format("2006-01") + "-01"
+	if _, err := tx.ExecContext(ctx, "UPDATE groups SET balance_since = ? WHERE balance_since IS NULL", startOfMonth); err != nil {
+		return util.Wrap(err, "set balance start failed")
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", balanceStartVersion)); err != nil {
+		return util.Wrap(err, "set user version failed")
+	}
+
+	if err := tx.Commit(); err != nil {
+		return util.Wrap(err, "commit balance start failed")
+	}
+	return nil
+}
+
+func userVersion(ctx context.Context, db interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (int, error) {
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, util.Wrap(err, "read user version failed")
+	}
+	return version, nil
 }
 
 func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {

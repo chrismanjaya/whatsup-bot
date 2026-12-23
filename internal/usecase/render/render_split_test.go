@@ -1,22 +1,25 @@
 package render
 
 import (
-	"context"
 	"testing"
+	"time"
+	"whatsupbot/internal/domain"
+	settlementuc "whatsupbot/internal/usecase/settlement"
 )
 
-func TestSplitResponseSuccess(t *testing.T) {
-	got := NewSplitResponseSuccess(
-		context.Background(),
-		[]MemberShare{
-			NewMemberShare("chris", 0, -25000),
-			NewMemberShare("cookie", 50000, 25000),
-			NewMemberShare("dan", 25000, 0),
+func TestRenderSplit(t *testing.T) {
+	chris, cookie, dan := &domain.User{Name: "chris"}, &domain.User{Name: "cookie"}, &domain.User{Name: "dan"}
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	got := RenderSplit(&settlementuc.SplitResult{
+		MonthExpenses: []settlementuc.MemberExpense{{User: chris}, {User: cookie, Amount: 50000}, {User: dan, Amount: 25000}},
+		MonthTotal:    75000,
+		Balance: &settlementuc.Balance{
+			Since:     &since,
+			Members:   []settlementuc.MemberBalance{{User: chris, Amount: -25000}, {User: cookie, Amount: 25000}, {User: dan}},
+			Transfers: []settlementuc.Transfer{{From: chris, To: cookie, Amount: 25000}},
 		},
-		[]Settlement{NewSettlement("chris", "cookie", 25000)},
-		75000,
-		25000,
-	).RenderSuccess()
+	})
 
 	want := "*This month's expenses*\n" +
 		"* chris: IDR0\n" +
@@ -24,9 +27,8 @@ func TestSplitResponseSuccess(t *testing.T) {
 		"* dan: IDR25,000\n" +
 		"\n" +
 		"Total: *IDR75,000*\n" +
-		"_(IDR25,000 each for equal split)_\n" +
 		"\n" +
-		"*Balance*\n" +
+		"*Balance* _(since 1 Dec 2026)_\n" +
 		"* chris has to pay *IDR25,000*\n" +
 		"* cookie gets back *IDR25,000*\n" +
 		"* dan is settled up\n" +
@@ -35,21 +37,38 @@ func TestSplitResponseSuccess(t *testing.T) {
 		"* chris → cookie: *IDR25,000*"
 
 	if len(got) != 1 || got[0].Text != want {
-		t.Fatalf("got:\n%s\n\nwant:\n%s", got[0].Text, want)
+		t.Fatalf("got:\n%+v\n\nwant:\n%s", got, want)
 	}
 }
 
-func TestSplitResponseSuccessAllSettled(t *testing.T) {
-	got := NewSplitResponseSuccess(
-		context.Background(),
-		[]MemberShare{NewMemberShare("a", 10, 0), NewMemberShare("b", 10, 0)},
-		nil,
-		20,
-		10,
-	).RenderSuccess()
+func TestRenderBalanceAllSettled(t *testing.T) {
+	got := RenderBalance(&settlementuc.Balance{Members: []settlementuc.MemberBalance{{User: &domain.User{Name: "a"}}}})
 
-	const tail = "*Who pays whom*\n_Everyone is settled up_ ✅"
-	if len(got) != 1 || len(got[0].Text) < len(tail) || got[0].Text[len(got[0].Text)-len(tail):] != tail {
-		t.Fatalf("got:\n%s\n\nwant it to end with:\n%s", got[0].Text, tail)
+	want := "*Balance*\n* a is settled up\n\n*Who pays whom*\n_Everyone is settled up_ ✅"
+	if len(got) != 1 || got[0].Text != want {
+		t.Fatalf("got:\n%+v\n\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderSettlement(t *testing.T) {
+	from, to := &domain.User{Name: "chris"}, &domain.User{Name: "cookie"}
+	settlement := &domain.Settlement{ID: 7, Amount: 25000, SettlementDate: time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)}
+
+	got := RenderSettlements(
+		[]settlementuc.SettlementDetail{{Settlement: settlement, From: from, To: to}},
+		&settlementuc.Balance{Members: []settlementuc.MemberBalance{{User: from}}},
+	)
+
+	want := "*SETTLEMENT*\n" +
+		"- From: *chris*\n" +
+		"- To: *cookie*\n" +
+		"- Amount: *IDR25,000*\n" +
+		"- Date: *23 Dec 2026*\n" +
+		"\n" +
+		"*Balance*\n* chris is settled up\n\n*Who pays whom*\n_Everyone is settled up_ ✅\n" +
+		"\n" +
+		"_*Reply to this message with a new amount, or delete_"
+	if len(got) != 1 || got[0].Text != want || got[0].Metadata.Settlement != settlement {
+		t.Fatalf("got:\n%+v\n\nwant:\n%s", got, want)
 	}
 }

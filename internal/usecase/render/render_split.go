@@ -1,33 +1,11 @@
 package render
 
 import (
-	"context"
 	"strings"
+	settlementuc "whatsupbot/internal/usecase/settlement"
 	"whatsupbot/internal/util"
 
 	"golang.org/x/text/language"
-)
-
-type (
-	SplitResponseSuccess struct {
-		ctx          context.Context
-		memberShares []MemberShare
-		settlements  []Settlement
-		total        int64
-		share        int64
-	}
-
-	MemberShare struct {
-		name    string
-		spent   int64
-		balance int64 // negative: has to pay, positive: gets money back
-	}
-
-	Settlement struct {
-		from   string
-		to     string
-		amount int64
-	}
 )
 
 const (
@@ -36,116 +14,89 @@ const (
 	splitStatusSettled = "settled"
 )
 
-func NewSplitResponseSuccess(
-	ctx context.Context,
-	memberShares []MemberShare,
-	settlements []Settlement,
-	total int64,
-	share int64,
-) *SplitResponseSuccess {
-	return &SplitResponseSuccess{
-		ctx:          ctx,
-		memberShares: memberShares,
-		settlements:  settlements,
-		total:        total,
-		share:        share,
-	}
-}
-
-func NewMemberShare(
-	name string,
-	spent int64,
-	balance int64,
-) MemberShare {
-	return MemberShare{
-		name:    name,
-		spent:   spent,
-		balance: balance,
-	}
-}
-
-func NewSettlement(
-	from string,
-	to string,
-	amount int64,
-) Settlement {
-	return Settlement{
-		from:   from,
-		to:     to,
-		amount: amount,
-	}
-}
-
-func (r *SplitResponseSuccess) RenderSuccess() []Reply {
-	// render member shares
-	var memberSharesMessage []string
-	for _, memberShare := range r.memberShares {
-		message, err := util.Render(templateNameSplitMemberShares, TemplateDataSplitMemberShares{
-			MemberName:      memberShare.name,
-			AmountFormatted: formatIDR(memberShare.spent),
+// RenderSplit shows this month's expenses per member, then the running balance.
+func RenderSplit(result *settlementuc.SplitResult) []Reply {
+	// render month expenses
+	lines := make([]string, 0, len(result.MonthExpenses))
+	for _, expense := range result.MonthExpenses {
+		line, err := util.Render(templateNameSplitMemberShares, TemplateDataSplitMemberShares{
+			MemberName:      expense.User.Name,
+			AmountFormatted: formatIDR(expense.Amount),
 		})
 		if err != nil {
 			util.LogError("Render member share template failed", err)
 			return []Reply{}
 		}
-		memberSharesMessage = append(memberSharesMessage, strings.TrimSpace(message))
+		lines = append(lines, strings.TrimSpace(line))
 	}
 
-	// render member balances
-	var memberBalancesMessage []string
-	for _, memberShare := range r.memberShares {
-		status, amount := splitStatusSettled, memberShare.balance
-		switch {
-		case memberShare.balance < 0:
-			status, amount = splitStatusPay, -memberShare.balance
-		case memberShare.balance > 0:
-			status = splitStatusReceive
-		}
-
-		message, err := util.Render(templateNameSplitMemberBalance, TemplateDataSplitMemberBalance{
-			MemberName:      memberShare.name,
-			Status:          status,
-			AmountFormatted: formatIDR(amount),
-		})
-		if err != nil {
-			util.LogError("Render member balance template failed", err)
-			return []Reply{}
-		}
-		memberBalancesMessage = append(memberBalancesMessage, strings.TrimSpace(message))
+	// render balance
+	balance, err := balanceText(result.Balance)
+	if err != nil {
+		util.LogError("Render balance template failed", err)
+		return []Reply{}
 	}
 
-	// render who pays whom
-	var settlementsMessage []string
-	for _, settlement := range r.settlements {
-		message, err := util.Render(templateNameSplitSettlement, TemplateDataSplitSettlement{
-			From:            settlement.from,
-			To:              settlement.to,
-			AmountFormatted: formatIDR(settlement.amount),
-		})
-		if err != nil {
-			util.LogError("Render settlement template failed", err)
-			return []Reply{}
-		}
-		settlementsMessage = append(settlementsMessage, strings.TrimSpace(message))
-	}
-
-	// render split transaction template
 	message, err := util.Render(templateNameSplitTransaction, TemplateDataSplitTransaction{
-		MemberShares:         strings.Join(memberSharesMessage, "\n"),
-		MemberBalances:       strings.Join(memberBalancesMessage, "\n"),
-		Settlements:          strings.Join(settlementsMessage, "\n"),
-		TotalAmountFormatted: formatIDR(r.total),
-		ShareAmountFormatted: formatIDR(r.share),
+		MemberShares:         strings.Join(lines, "\n"),
+		TotalAmountFormatted: formatIDR(result.MonthTotal),
+		Balance:              balance,
 	})
 	if err != nil {
 		util.LogError("Render split template failed", err)
 		return []Reply{}
 	}
-	return []Reply{
-		{
-			Text: strings.TrimSpace(message),
-		},
+
+	return []Reply{{Text: strings.TrimSpace(message)}}
+}
+
+// balanceText lists what every member owes or is owed, and who pays whom.
+func balanceText(balance *settlementuc.Balance) (string, error) {
+	members := make([]string, 0, len(balance.Members))
+	for _, member := range balance.Members {
+		status, amount := splitStatusSettled, member.Amount
+		switch {
+		case amount < 0:
+			status, amount = splitStatusPay, -amount
+		case amount > 0:
+			status = splitStatusReceive
+		}
+
+		line, err := util.Render(templateNameSplitMemberBalance, TemplateDataSplitMemberBalance{
+			MemberName:      member.User.Name,
+			Status:          status,
+			AmountFormatted: formatIDR(amount),
+		})
+		if err != nil {
+			return "", err
+		}
+		members = append(members, strings.TrimSpace(line))
 	}
+
+	transfers := make([]string, 0, len(balance.Transfers))
+	for _, transfer := range balance.Transfers {
+		line, err := util.Render(templateNameSplitSettlement, TemplateDataSplitSettlement{
+			From:            transfer.From.Name,
+			To:              transfer.To.Name,
+			AmountFormatted: formatIDR(transfer.Amount),
+		})
+		if err != nil {
+			return "", err
+		}
+		transfers = append(transfers, strings.TrimSpace(line))
+	}
+
+	since := ""
+	if balance.Since != nil {
+		since = TransactionDateFormatted(*balance.Since)
+	}
+
+	text, err := util.Render(templateNameBalance, TemplateDataBalance{
+		Since:          since,
+		MemberBalances: strings.Join(members, "\n"),
+		Transfers:      strings.Join(transfers, "\n"),
+	})
+	return strings.TrimSpace(text), err
 }
 
 func formatIDR(amount int64) string {

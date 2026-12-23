@@ -60,4 +60,15 @@ func TestParseIncomingMessage(t *testing.T) {
 			t.Fatalf("got %+v, want group reply with stanza and quoted text", got)
 		}
 	})
+
+	t.Run("parses a mention, which is not a reply", func(t *testing.T) {
+		mention := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text:        proto.String("settle 150rb @628222"),
+			ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{"628222@s.whatsapp.net"}},
+		}}
+		got := parseIncomingMessage(newEvent(group, mention))
+		if got == nil || got.IsReply || len(got.MentionedJIDs) != 1 || got.MentionedJIDs[0] != "628222@s.whatsapp.net" {
+			t.Fatalf("got %+v, want the mentioned member and no reply", got)
+		}
+	})
 }

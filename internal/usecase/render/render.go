@@ -19,6 +19,7 @@ type (
 
 	Metadata struct {
 		Transaction     *domain.Transaction   // for record or amend
+		Settlement      *domain.Settlement    // for settle up
 		User            *domain.User          // for registration
 		ListTransaction []*domain.Transaction // for report
 	}
@@ -36,6 +37,9 @@ const (
 	templateNameSplitMemberShares  = "split_member_shares.tmpl"
 	templateNameSplitMemberBalance = "split_member_balance.tmpl"
 	templateNameSplitSettlement    = "split_settlement.tmpl"
+
+	templateNameBalance    = "balance.tmpl"
+	templateNameSettlement = "settlement.tmpl"
 
 	templateNameTransaction = "transaction.tmpl"
 
@@ -63,10 +67,24 @@ type (
 	// Split transaction template data
 	TemplateDataSplitTransaction struct {
 		MemberShares         string
-		MemberBalances       string
-		Settlements          string // empty when everyone is settled up
 		TotalAmountFormatted string
-		ShareAmountFormatted string
+		Balance              string
+	}
+
+	// Balance template data
+	TemplateDataBalance struct {
+		Since          string // empty when the balance counts everything
+		MemberBalances string
+		Transfers      string // empty when everyone is settled up
+	}
+
+	// Settlement template data
+	TemplateDataSettlement struct {
+		From            string
+		To              string
+		AmountFormatted string
+		DateFormatted   string
+		Balance         string // empty when another message shows it
 	}
 
 	TemplateDataSplitMemberShares struct {

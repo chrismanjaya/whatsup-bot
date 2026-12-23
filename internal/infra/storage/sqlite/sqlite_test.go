@@ -50,9 +50,6 @@ func TestUpgradeOldDatabase(t *testing.T) {
 		if got := countRows(t, db, `SELECT COUNT(*) FROM group_members WHERE split_from IS NULL`); got != 1 {
 			t.Fatalf("kept %d old members, want 1", got)
 		}
-		if got := countRows(t, db, `SELECT COUNT(*) FROM groups WHERE balance_since IS NULL`); got != 1 {
-			t.Fatalf("kept %d old groups, want 1", got)
-		}
 		if got := countRows(t, db, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('settlements', 'events', 'login_tokens', 'web_sessions')`); got != 4 {
 			t.Fatalf("created %d new tables, want 4", got)
 		}
@@ -62,6 +59,35 @@ func TestUpgradeOldDatabase(t *testing.T) {
 			t.Fatalf("old insert: %v", err)
 		}
 		db.Close()
+	}
+}
+
+// Groups that exist when settle up arrives start at the current month, once.
+func TestStartBalancesRunsOnce(t *testing.T) {
+	ctx := context.Background()
+	client, err := NewClient(ctx, Config{DBPath: filepath.Join(t.TempDir(), "test.db")})
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	db := client.Client()
+	defer db.Close()
+	if _, err := db.Exec(`PRAGMA user_version = 0; INSERT INTO groups (jid, name) VALUES ('old@g.us', 'old')`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// 31 Dec 18:00 UTC is already January in Jakarta
+	if err := startBalances(ctx, db, time.Date(2026, 12, 31, 18, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("start balances: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO groups (jid, name) VALUES ('new@g.us', 'new')`); err != nil {
+		t.Fatalf("add group: %v", err)
+	}
+	if err := startBalances(ctx, db, time.Date(2027, 3, 5, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("start balances again: %v", err)
+	}
+
+	if got := countRows(t, db, `SELECT COUNT(*) FROM groups WHERE (name = 'old' AND balance_since = '2027-01-01') OR (name = 'new' AND balance_since IS NULL)`); got != 2 {
+		t.Fatalf("%d groups have the right start, want 2", got)
 	}
 }
 

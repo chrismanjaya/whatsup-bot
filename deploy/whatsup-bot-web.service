@@ -1,0 +1,29 @@
+# Website for whatsup-bot. Installed by .github/workflows/deploy.yml when the
+# WEB_URL secret is set. It fills __USER__ and __WORKDIR__ from the whatsup-bot
+# unit, so both processes open the same whatsup.db.
+[Unit]
+Description=WhatsUp bot website
+After=network-online.target whatsup-bot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__WORKDIR__
+ExecStart=__WORKDIR__/whatsup-bot-web
+# localhost only: Caddy terminates TLS and proxies here
+Environment=WEB_ADDR=127.0.0.1:8081
+Environment=WEB_URL=__WEB_URL__
+Restart=on-failure
+RestartSec=5
+
+# hardening: the server only needs its working directory (sqlite + WAL files),
+# and must never read the bot's WhatsApp session
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=__WORKDIR__
+InaccessiblePaths=-__WORKDIR__/whatsmeow.db
+
+[Install]
+WantedBy=multi-user.target

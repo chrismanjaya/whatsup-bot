@@ -1,0 +1,14 @@
+{{define "body"}}
+<header class="bar">
+  <a class="brand" href="/">{{template "logo"}}<span>Whatsup</span></a>
+  <span class="grow"></span>
+  {{template "account" .User}}
+</header>
+<main class="center">
+  <div class="card">
+    <h1>You're not in a group yet</h1>
+    <p>Send this in your WhatsApp group. It adds you to the group here and sends you a new sign-in link.</p>
+    <p class="command">web</p>
+  </div>
+</main>
+{{end}}

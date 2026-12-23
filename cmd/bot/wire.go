@@ -13,10 +13,12 @@ import (
 	"whatsupbot/internal/infra/storage/sqlite"
 
 	groupRepo "whatsupbot/internal/infra/storage/sqlite/group"
+	loginTokenRepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
 	mcpTokenRepo "whatsupbot/internal/infra/storage/sqlite/mcptoken"
 	settlementRepo "whatsupbot/internal/infra/storage/sqlite/settlement"
 	transactionRepo "whatsupbot/internal/infra/storage/sqlite/transaction"
 	userRepo "whatsupbot/internal/infra/storage/sqlite/user"
+	webSessionRepo "whatsupbot/internal/infra/storage/sqlite/websession"
 
 	groupusecase "whatsupbot/internal/usecase/group"
 	integrationusecase "whatsupbot/internal/usecase/integration"
@@ -26,6 +28,7 @@ import (
 	settlementusecase "whatsupbot/internal/usecase/settlement"
 	transactionusecase "whatsupbot/internal/usecase/transaction"
 	userusecase "whatsupbot/internal/usecase/user"
+	websessionusecase "whatsupbot/internal/usecase/websession"
 
 	"whatsupbot/internal/util"
 
@@ -47,6 +50,8 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	groupRepo := groupRepo.NewRepo(sqliteClient.Client())
 	settlementRepo := settlementRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	mcpTokenRepo := mcpTokenRepo.NewRepo(sqliteClient.Client())
+	loginTokenRepo := loginTokenRepo.NewRepo(sqliteClient.Client())
+	webSessionRepo := webSessionRepo.NewRepo(sqliteClient.Client())
 
 	// setup external clients
 	whatsappClient, err := whatsapp.NewClient(ctx, whatsapp.Config{
@@ -94,6 +99,13 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 		cfg.MCPURL,
 	)
 
+	webSessionModule := websessionusecase.NewModule(
+		loginTokenRepo,
+		webSessionRepo,
+		userRepo,
+		cfg.WebURL,
+	)
+
 	personaModule := personausecase.NewModule()
 
 	// the interpreter is the only user of the AI parser: usecases take typed requests
@@ -130,6 +142,8 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 		reportModule.GetDetailUsecase(),
 		reportModule.GetSummarylUsecase(),
 		integrationModule.GenerateMCPTokenUsecase(),
+		webSessionModule.IssueLoginUsecase(),
+		webSessionModule.LogoutAllUsecase(),
 		personaModule.GetPickerUsecase(),
 	)
 

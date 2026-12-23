@@ -164,6 +164,9 @@ func (h *Handler) repliedTarget(eventMessage *events.Message, message *service.I
 func (h *Handler) process(ctx context.Context, chatJID types.JID, target replyTarget, message *service.IncomingMessage) {
 	h.composing(ctx, chatJID, true)
 
+	if message.SenderAltJID == "" {
+		message.SenderAltJID = h.alternateJID(ctx, target.sender)
+	}
 	if message.IsGroup {
 		message.GroupName = h.groupNames.get(ctx, chatJID)
 		message.MentionedJIDs = h.withAlternateJIDs(ctx, message.MentionedJIDs)
@@ -184,16 +187,24 @@ func (h *Handler) withAlternateJIDs(ctx context.Context, jids []string) []string
 			continue
 		}
 
-		alternate, err := h.whatsapp.Client().Store.GetAltJID(ctx, jid)
-		if err != nil {
-			util.LogWarn("lookup alternate jid failed", err)
-			continue
-		}
-		if !alternate.IsEmpty() {
-			result = append(result, alternate.ToNonAD().String())
+		if alternate := h.alternateJID(ctx, jid); alternate != "" {
+			result = append(result, alternate)
 		}
 	}
 	return result
+}
+
+// alternateJID returns the other ID WhatsApp knows a person by, or empty when unknown.
+func (h *Handler) alternateJID(ctx context.Context, jid types.JID) string {
+	alternate, err := h.whatsapp.Client().Store.GetAltJID(ctx, jid)
+	if err != nil {
+		util.LogWarn("lookup alternate jid failed", err)
+		return ""
+	}
+	if alternate.IsEmpty() {
+		return ""
+	}
+	return alternate.ToNonAD().String()
 }
 
 // deliverRecord answers a record message once its batch is parsed, through the chat's queue so it stays in order with that chat's other replies. It skips the typing pause: the answer is already late, and pausing per line would hold up instant replies (amend, reports) queued behind it in the same chat.
@@ -281,6 +292,13 @@ func (h *Handler) typing(ctx context.Context, chatJID types.JID, text string, ty
 }
 
 func (h *Handler) send(ctx context.Context, target replyTarget, reply render.Reply) {
+	if reply.Private != "" {
+		if _, err := h.whatsapp.Client().SendMessage(ctx, target.sender, &waE2E.Message{Conversation: proto.String(reply.Private)}); err != nil {
+			util.LogError("send private reply failed", err, "chat_jid", target.chat.String())
+			reply.Text = reply.PrivateFailed
+		}
+	}
+
 	msg := &waE2E.Message{Conversation: proto.String(reply.Text)}
 	switch {
 	case reply.IsQuotedReplied && target.replied != nil:
@@ -363,6 +381,11 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		}
 	}
 
+	senderAltJID := ""
+	if alternate := eventMessage.Info.SenderAlt; !alternate.IsEmpty() {
+		senderAltJID = alternate.ToNonAD().String()
+	}
+
 	text = strings.TrimSpace(text)
 	if text == "" {
 		// invalid message
@@ -386,6 +409,7 @@ func parseIncomingMessage(eventMessage *events.Message) *service.IncomingMessage
 		IsReply:    isReply,
 		IsGroup:    isGroup,
 
+		SenderAltJID:  senderAltJID,
 		MentionedJIDs: mentioned,
 	}
 }

@@ -18,6 +18,7 @@ Built in Go with [whatsmeow](https://github.com/tulir/whatsmeow) (WhatsApp Web p
 | Paging | Reply to the `PAGE n/N` message: `next` / `lanjut`, `prev` / `kembali` | |
 | Group split | `split` in a group chat | This month's expenses per member, plus the running balance. |
 | Settle up | `settle`, `settle 150rb`, `settle all` or `lunas`, `settle 150rb from @name`, in a group chat | Shows or records payments between members, without AI. Reply to the confirmation with a new amount or `delete`; only the person who recorded it can. |
+| Website | `web`, `web logout` | `web` sends a one-time sign-in link in private; in a group it also posts the group's web address. `web logout` signs out every device. |
 | Persona replies | Automatic | Errors and quips come from Frankie's message pools, without repeating the last variant. |
 
 Supported categories (single source of truth: `internal/domain/category.go`): food, groceries, household supplies, medicine, health, electronics, fashion, hobby, entertainment, transport, utilities, education, housing, tax, insurance, debt, salary, investment, gift, transfer, other.
@@ -30,12 +31,13 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│ cmd/bot, cmd/mcp  main.go (lifecycle) · wire.go (composition root)  │
+│ cmd/bot, cmd/mcp, cmd/web   main.go (lifecycle) · wire.go (wiring)  │
 ├─────────────────────────────────────────────────────────────────────┤
 │ internal/infra/                                                     │
 │   delivery/whatsapp   inbound events → per-chat queue → chatbot     │
 │   delivery/mcp        MCP over HTTP, per-user bearer token          │
-│   service             Chatbot / MCP: route a request to usecases    │
+│   delivery/web        website: pages, sign-in, static files         │
+│   service             Chatbot / MCP / Web: route to usecases        │
 │   external/gemini     MessageParser implementation (LLM)            │
 │   external/whatsapp   whatsmeow client, QR pairing, session store   │
 │   storage/sqlite      client + user/group/transaction repositories  │
@@ -43,7 +45,8 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │ internal/usecase/                                                   │
 │   transaction (record, amend) · settlement (balance, split, record) │
 │   report (summary, detail)                                          │
-│   user (register, validate) · group (validate)                      │
+│   user (register, validate) · group (validate, open)                │
+│   websession (sign-in links, sessions)                              │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
 ├─────────────────────────────────────────────────────────────────────┤
 │ internal/domain   Transaction, Category, User, Group, ParsedMessage │
@@ -102,6 +105,8 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 |---|---|---|---|
 | `GEMINI_API_KEY` | yes | — | Gemini API key. Never commit it. |
 | `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Lite-tier models have far higher free quotas than Flash. |
+| `WEB_URL` | no | — | Public address of the website, like `https://app.example.com`. Until it is set, `web` replies that the website isn't ready. |
+| `WEB_ADDR` | no | `127.0.0.1:8081` | Where `cmd/web` listens. |
 | `BACKUP_DIR` | no | `backups` | Where `cmd/backup` puts its copies. |
 | `BACKUP_KEEP_DAYS` | no | `14` | Older copies are deleted. |
 | App DB path | — | `whatsup.db` | Hardcoded today (move to `APP_DB_PATH`). |
@@ -111,6 +116,7 @@ Read only in `internal/config/config.go`. `make` loads `.env` automatically.
 | Target | Description |
 |---|---|
 | `make run` | Run the bot |
+| `make run-web` | Run the website at `http://localhost:8081`. Set `WEB_URL` to that address for the bot too, so `web` sends local links |
 | `make build` / `make build-linux` | Build to `bin/` (Linux cross-compile needs a cgo cross toolchain) |
 | `make backup` | Copy the app DB into `backups/` |
 | `make test` / `make cover` | Tests with the race detector / coverage report |
@@ -133,7 +139,8 @@ The schema is created on startup (`internal/infra/storage/sqlite/const.go`, `CRE
 | `transactions` | `id`, `user_id`, `type` (`CR`/`DB`), `amount` (int, rupiah), `category`, `is_shared`, `group_id`, `message_id` (unique, the bot's confirmation message), `transaction_date` (user-stated), `created_at` (audit) |
 | `events` | History of every transaction and settlement change: `action` (`add`/`update`/`delete`/`restore`), `source` (`whatsapp`/`web`), `actor_id`, and `before`/`after` JSON snapshots |
 | `settlements` | A payment between members: `from_user_id`, `to_user_id`, `amount`, `settlement_date`, `recorded_by`, `message_id`. Never counted as an expense |
-| `login_tokens`, `web_sessions` | Not used yet: for the web interface |
+| `login_tokens` | One-time sign-in links: `user_id`, `token_hash`, `expires_at` (10 minutes), `used_at` |
+| `web_sessions` | Signed-in browsers: `user_id`, `token_hash`, `expires_at` (30 days) |
 
 The repositories write the event in the same database transaction as the change, so an entry can't change without a record of it.
 
@@ -169,6 +176,10 @@ Defined in `internal/constant/error.go`. Users see a Frankie message chosen by c
 | 40004 | `ErrMemberNotFound` | No other group member matches |
 | 40005 | `ErrUnclearSettlementChange` | Reply is neither an amount nor delete |
 | 40006 | `ErrGroupChatOnly` | Command only works in a group |
+| 50001 | `ErrInvalidLogin` | Sign-in link unknown, used or expired |
+| 50002 | `ErrInvalidSession` | Browser not signed in, or signed out |
+| 50003 | `ErrGroupNotFound` | No such group, or the user is not in it |
+| 50004 | `ErrWebNotReady` | `WEB_URL` is not set |
 | 20001 | `ErrReportNotFound` | No transactions in the period |
 | 20002 | `ErrUnclearReportPeriod` | Period could not be resolved |
 | 20003 | `ErrInvalidReportPeriodRange` | Period longer than 1 month |
@@ -177,35 +188,46 @@ Defined in `internal/constant/error.go`. Users see a Frankie message chosen by c
 
 ## Deployment
 
-Three binaries share one SQLite file (`whatsup.db`, WAL mode so the MCP server reads while the bot writes):
+Four binaries share one SQLite file (`whatsup.db`, WAL mode so the others read while the bot writes):
 
 | Binary | Source | systemd unit | Listens |
 |---|---|---|---|
 | `whatsup-bot` | `cmd/bot` | `whatsup-bot` | WhatsApp only |
 | `whatsup-bot-mcp` | `cmd/mcp` | `whatsup-bot-mcp` ([`deploy/whatsup-bot-mcp.service`](deploy/whatsup-bot-mcp.service)) | `127.0.0.1:8080`, behind Caddy |
+| `whatsup-bot-web` | `cmd/web` | `whatsup-bot-web` ([`deploy/whatsup-bot-web.service`](deploy/whatsup-bot-web.service)) | `127.0.0.1:8081`, behind Caddy |
 | `whatsup-bot-backup` | `cmd/backup` | `whatsup-bot-backup.timer`, daily at 03:00 WIB ([`deploy/whatsup-bot-backup.service`](deploy/whatsup-bot-backup.service)) | — |
 
 On a push to `main`, `.github/workflows/deploy.yml`:
 1. builds the binaries on the GitHub runner,
-2. writes `~/whatsup-bot.env` on the GCP VM from GitHub Secrets (`GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_URL`),
+2. writes `~/whatsup-bot.env` on the GCP VM from GitHub Secrets (`GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_URL`, `WEB_URL`),
 3. installs the backup timer and backs up the database; if that fails, the deploy stops and the running bot is untouched,
 4. replaces the bot binary and restarts the `whatsup-bot` systemd unit, which loads the env through `EnvironmentFile=`,
-5. replaces the MCP binary, installs the `whatsup-bot-mcp` unit with the same `User=` and `WorkingDirectory=` as `whatsup-bot`, and restarts it.
+5. replaces the MCP binary, installs the `whatsup-bot-mcp` unit with the same `User=` and `WorkingDirectory=` as `whatsup-bot`, and restarts it,
+6. does the same for the website, and checks that it answers. Skipped until the `WEB_URL` secret is set.
 
 Required secrets: `GCP_SSH_PRIVATE_KEY`, `GCP_VM_IP`, `GCP_VM_USER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `MCP_URL` (public URL users connect to, e.g. `https://mcp.example.com/mcp`). Set configuration only through secrets, never by hand on the VM.
 
-One-time Caddy setup on the VM: add the site block from [`deploy/Caddyfile`](deploy/Caddyfile) to `/etc/caddy/Caddyfile` with your domain, then `sudo systemctl reload caddy`.
+One-time Caddy setup on the VM: add the site blocks from [`deploy/Caddyfile`](deploy/Caddyfile) to `/etc/caddy/Caddyfile` with your domain, then `sudo systemctl reload caddy`.
 
 ### Restore a backup
 
 Backups are in `backups/` next to `whatsup.db` on the VM, named by UTC time and kept for 14 days. They are on the same disk, so they cover a bad change, not a lost VM. In the bot's working directory:
 
 ```bash
-sudo systemctl stop whatsup-bot whatsup-bot-mcp
+sudo systemctl stop whatsup-bot whatsup-bot-mcp whatsup-bot-web
 mkdir -p replaced && mv whatsup.db whatsup.db-wal whatsup.db-shm replaced/   # -wal and -shm may not exist
 cp backups/whatsup-YYYYMMDD-HHMMSS.db whatsup.db
-sudo systemctl start whatsup-bot whatsup-bot-mcp
+sudo systemctl start whatsup-bot whatsup-bot-mcp whatsup-bot-web
 ```
+
+### Website
+
+One-time setup:
+1. Add a DNS A record for the address, such as `app.example.com`, pointing at the VM.
+2. Add the website's site block from [`deploy/Caddyfile`](deploy/Caddyfile) on the VM and reload Caddy.
+3. Set the `WEB_URL` secret to `https://app.example.com` and run the deploy workflow again.
+
+There are no passwords. `web` creates a sign-in link that works once, for 10 minutes. Opening it only shows a **Sign in** button, and the button spends the link, so a link preview can't use it up. The browser then keeps a session cookie for 30 days. Only hashes of both tokens are stored. In a group, the link goes to the sender in private, because whoever opens it is signed in as them.
 
 ### MCP access
 

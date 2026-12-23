@@ -1,0 +1,17 @@
+{{define "title"}}Sign in · Whatsup{{end}}
+{{define "body"}}
+<main class="center">
+  <div class="card">
+    {{template "logo"}}
+    <h1>Sign in from WhatsApp</h1>
+    <p>There is no password. Send this to the bot, in your group or in a private chat:</p>
+    <p class="command">web</p>
+    <p>You get a private message with a link that signs you in.</p>
+    <h2>New here?</h2>
+    <ol>
+      <li>Add the bot to your WhatsApp group.</li>
+      <li>Each person sends <code>register &lt;name&gt;</code> in the group.</li>
+    </ol>
+  </div>
+</main>
+{{end}}

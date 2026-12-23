@@ -12,3 +12,9 @@ mcp.example.com {
 		respond 404
 	}
 }
+
+# Site block for the website, added the same way. Replace app.example.com with
+# your domain, and set the WEB_URL secret to https://app.example.com
+app.example.com {
+	reverse_proxy 127.0.0.1:8081
+}

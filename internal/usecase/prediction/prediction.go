@@ -22,6 +22,8 @@ const (
 	ACTION_PERSONA      = 10
 	ACTION_SETTLE       = 11
 	ACTION_AMEND_SETTLE = 12
+	ACTION_WEB          = 13
+	ACTION_WEB_LOGOUT   = 14
 )
 
 type Action int32
@@ -37,6 +39,8 @@ var (
 	registrationCommand = "register" // register <name> [email]
 	mcpCommand          = "mcp"
 	splitCommand        = "split"
+	webCommand          = "web"        // sign in to the website
+	webLogoutCommand    = "web logout" // sign out everywhere
 
 	// amountPatterns recognise an amount: a number with a unit (25k, 50rb, 1.5jt, 2 juta), a currency prefix (rp 500, IDR 25000) or thousand separators (25.000)
 	amountPatterns = []*regexp.Regexp{
@@ -66,6 +70,10 @@ var (
 			return ACTION_REGISTRATION
 		case isExactCommand(rawMessage, mcpCommand):
 			return ACTION_MCP
+		case isExactCommand(rawMessage, webCommand):
+			return ACTION_WEB
+		case isExactCommand(rawMessage, webLogoutCommand):
+			return ACTION_WEB_LOGOUT
 		case isGroup && isExactCommand(rawMessage, splitCommand):
 			return ACTION_SPLIT
 		case isSettleCommand(rawMessage):
@@ -163,8 +171,7 @@ func ContainsAmount(text string) bool {
 
 // isExactCommand matches a command that takes no arguments: the whole message is the command, optionally with a leading "/".
 func isExactCommand(text, command string) bool {
-	words := commandWords(text)
-	return len(words) == 1 && words[0] == command
+	return strings.Join(commandWords(text), " ") == command
 }
 
 // firstWordIs matches a command that takes arguments, e.g. "register <name> [email]".

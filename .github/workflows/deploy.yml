@@ -7,7 +7,19 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      # public address of the website; the website is skipped until this secret is set
+      WEB_URL: ${{ secrets.WEB_URL }}
     steps:
+      # a wrong address would break every sign-in link, so it stops the deploy before anything changes
+      - name: Check WEB_URL
+        if: env.WEB_URL != ''
+        run: |
+          if ! printf '%s' "$WEB_URL" | grep -Eq '^https://[A-Za-z0-9.-]+$'; then
+            echo "WEB_URL must look like https://app.example.com, without a slash at the end" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - name: Set up Go
@@ -25,6 +37,7 @@ jobs:
         run: |
           go build -trimpath -o whatsup-bot ./cmd/bot
           go build -trimpath -o whatsup-bot-mcp ./cmd/mcp
+          go build -trimpath -o whatsup-bot-web ./cmd/web
           go build -trimpath -o whatsup-bot-backup ./cmd/backup
 
       - name: Set up SSH
@@ -37,13 +50,15 @@ jobs:
       - name: Write environment file
         run: |
           ssh -i ~/.ssh/id_rsa ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }} \
-            "printf 'GEMINI_API_KEY=%s\nGEMINI_MODEL=%s\nMCP_URL=%s\n' '${{ secrets.GEMINI_API_KEY }}' '${{ secrets.GEMINI_MODEL }}' '${{ secrets.MCP_URL }}' > ~/whatsup-bot.env && chmod 600 ~/whatsup-bot.env"
+            "printf 'GEMINI_API_KEY=%s\nGEMINI_MODEL=%s\nMCP_URL=%s\nWEB_URL=%s\n' '${{ secrets.GEMINI_API_KEY }}' '${{ secrets.GEMINI_MODEL }}' '${{ secrets.MCP_URL }}' '${{ secrets.WEB_URL }}' > ~/whatsup-bot.env && chmod 600 ~/whatsup-bot.env"
 
       - name: Copy binaries to VM
         run: |
           scp -i ~/.ssh/id_rsa whatsup-bot ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot.new
           scp -i ~/.ssh/id_rsa whatsup-bot-mcp ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-mcp.new
           scp -i ~/.ssh/id_rsa deploy/whatsup-bot-mcp.service ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-mcp.service.tmpl
+          scp -i ~/.ssh/id_rsa whatsup-bot-web ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-web.new
+          scp -i ~/.ssh/id_rsa deploy/whatsup-bot-web.service ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-web.service.tmpl
           scp -i ~/.ssh/id_rsa whatsup-bot-backup ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.new
           scp -i ~/.ssh/id_rsa deploy/whatsup-bot-backup.service ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.service.tmpl
           scp -i ~/.ssh/id_rsa deploy/whatsup-bot-backup.timer ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }}:~/whatsup-bot/whatsup-bot-backup.timer
@@ -79,3 +94,19 @@ jobs:
             sudo systemctl daemon-reload
             sudo systemctl enable whatsup-bot-mcp
             sudo systemctl restart whatsup-bot-mcp'
+
+      - name: Replace website binary, install unit and restart service
+        if: env.WEB_URL != ''
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }} 'set -e
+            BOT_USER=$(systemctl show -p User --value whatsup-bot)
+            BOT_WORKDIR=$(systemctl show -p WorkingDirectory --value whatsup-bot)
+            if [ -z "$BOT_USER" ] || [ -z "$BOT_WORKDIR" ]; then echo "whatsup-bot unit must set User= and WorkingDirectory=" >&2; exit 1; fi
+            mv ~/whatsup-bot/whatsup-bot-web.new "$BOT_WORKDIR/whatsup-bot-web" && chmod +x "$BOT_WORKDIR/whatsup-bot-web"
+            sed -e "s|__USER__|$BOT_USER|g" -e "s|__WORKDIR__|$BOT_WORKDIR|g" -e "s|__WEB_URL__|${{ secrets.WEB_URL }}|g" ~/whatsup-bot/whatsup-bot-web.service.tmpl | sudo tee /etc/systemd/system/whatsup-bot-web.service > /dev/null
+            sudo systemctl daemon-reload
+            sudo systemctl enable whatsup-bot-web
+            sudo systemctl restart whatsup-bot-web
+            curl -fsS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8081/healthz
+            echo "website is up"
+            free -m'

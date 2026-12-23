@@ -55,4 +55,10 @@ var (
 	// integration errors
 	ErrPrivateChatOnly = &ErrCode{Code: 30001, Message: "private chat only"}
 	ErrInvalidMCPToken = &ErrCode{Code: 30002, Message: "invalid mcp token"}
+
+	// web errors
+	ErrInvalidLogin   = &ErrCode{Code: 50001, Message: "invalid login link"}
+	ErrInvalidSession = &ErrCode{Code: 50002, Message: "invalid web session"}
+	ErrGroupNotFound  = &ErrCode{Code: 50003, Message: "group not found"}
+	ErrWebNotReady    = &ErrCode{Code: 50004, Message: "website is not set up"}
 )

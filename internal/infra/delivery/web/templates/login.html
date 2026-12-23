@@ -1,0 +1,16 @@
+{{define "title"}}Sign in · Whatsup{{end}}
+{{define "body"}}
+<main class="center">
+  <div class="card">
+    {{template "logo"}}
+    <h1>Hi, {{.UserName}}</h1>
+    <p>Sign in on this device? You stay signed in for 30 days.</p>
+    <form method="post" action="/login">
+      <input type="hidden" name="token" value="{{.Token}}">
+      {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}
+      <button class="button" type="submit">Sign in</button>
+    </form>
+    <p class="note">Not {{.UserName}}? Close this page. Someone sent you their own link.</p>
+  </div>
+</main>
+{{end}}

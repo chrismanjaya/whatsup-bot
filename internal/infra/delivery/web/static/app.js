@@ -266,6 +266,51 @@ const improveForm = (sheet) => {
   if (input && 'popover' in input) pickDate(input);
 };
 
+// Windows can be dragged by the bar at their top, to see what is behind them. On a phone they stay at the bottom.
+const isWide = () => matchMedia('(min-width: 900px)').matches;
+
+const moveTo = (popup, left, top) => {
+  const limit = (value, room) => `${Math.max(0, Math.min(value, room))}px`;
+  popup.style.margin = '0';
+  popup.style.left = limit(left, innerWidth - popup.offsetWidth);
+  popup.style.top = limit(top, innerHeight - popup.offsetHeight);
+};
+
+const resetPlace = (popup) => ['margin', 'left', 'top'].forEach((name) => popup.style.removeProperty(name));
+
+const makeDraggable = (popup, bar) => {
+  const grip = make('span', 'grip');
+  grip.append(makeIcon('M5 10h14M5 14h14'));
+  bar.classList.add('drag-bar');
+  bar.prepend(grip);
+
+  bar.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !isWide() || event.target.closest('a, button')) return;
+    event.preventDefault();
+    const from = popup.getBoundingClientRect();
+    const offset = { x: event.clientX - from.left, y: event.clientY - from.top };
+    const move = (at) => moveTo(popup, at.clientX - offset.x, at.clientY - offset.y);
+    const stop = () => {
+      bar.classList.remove('is-dragging');
+      bar.removeEventListener('pointermove', move);
+    };
+    bar.setPointerCapture(event.pointerId); // the bar hears the pointer outside it too
+    bar.classList.add('is-dragging');
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('lostpointercapture', stop, { once: true });
+  });
+};
+
+// A moved window stays on screen when it grows, or when the browser window shrinks.
+const checkPlace = (popup) => {
+  if (!popup.style.left || !popup.offsetWidth) return;
+  if (isWide()) moveTo(popup, parseFloat(popup.style.left), parseFloat(popup.style.top));
+  else resetPlace(popup);
+};
+
+const keepOnScreen = (popup) => new ResizeObserver(() => checkPlace(popup)).observe(popup);
+addEventListener('resize', () => document.querySelectorAll('dialog, .quick-pop').forEach(checkPlace));
+
 // The expense form is a page of its own. Here it opens in a dialog on top of the current page instead.
 
 const showSheet = (page) => {
@@ -282,11 +327,14 @@ const showSheet = (page) => {
       if (event.target === dialog && !dialog.dataset.changed) dialog.close();
     });
     document.body.append(dialog);
+    keepOnScreen(dialog);
   }
   dialog.replaceChildren(sheet);
+  makeDraggable(dialog, sheet.querySelector('header'));
   improveForm(sheet);
   if (!dialog.open) {
     delete dialog.dataset.changed;
+    resetPlace(dialog);
     document.getElementById('side')?.hidePopover?.();
     dialog.showModal();
   }
@@ -311,11 +359,98 @@ const showNotice = (text) => {
   (document.querySelector('dialog[open]') ?? document.body).append(toast);
 };
 
+// Going to another page swaps the content in place, so the screen never goes blank. The server still makes every page.
+// Whatever can't be swapped, like the sign-in page, is opened the normal way.
+
+const loadingDelay = 200; // a quick answer needs no loading bar
+let visiting = null;
+
+const saveScroll = () => history.replaceState({ ...history.state, scroll: scrollY }, '');
+
+// Finds the same control on the new page, so the keyboard carries on from where it was.
+const controlKey = (element) => [element.tagName, element.classList[0], element.dataset.day ?? (element.textContent.trim() || element.ariaLabel || element.name)].join('|');
+
+const swapPage = (page) => {
+  const focused = document.activeElement;
+  const focusKey = focused?.matches('a, button, summary, input') && !focused.closest('dialog, .quick-pop') ? controlKey(focused) : null;
+  const sideScroll = document.getElementById('side')?.scrollTop ?? 0;
+
+  document.title = page.title;
+  document.body.replaceChildren(...page.body.childNodes);
+  setUpPage();
+
+  const side = document.getElementById('side');
+  if (side) side.scrollTop = sideScroll;
+  if (focusKey) [...document.querySelectorAll('a, button, summary, input')].find((control) => controlKey(control) === focusKey)?.focus({ preventScroll: true });
+  announcer.textContent = '';
+  setTimeout(() => { announcer.textContent = document.title; }, 100);
+};
+
+const assetsOf = (page) => [...page.querySelectorAll('head script, head link')].map((asset) => asset.getAttribute('src') ?? asset.getAttribute('href')).join();
+
+// kind: 'link' adds a step to the history, 'back' follows the browser's own step, 'saved' shows what was just changed.
+const visit = async (url, kind = 'link') => {
+  visiting?.abort();
+  const current = new AbortController();
+  visiting = current;
+  const loading = setTimeout(() => document.documentElement.classList.add('is-loading'), loadingDelay);
+  try {
+    const response = await fetch(url, { signal: current.signal });
+    const page = await parsePage(response);
+    if (current.signal.aborted) return;
+    // a new version of the website needs its own script and styles
+    if (!response.ok || !page.querySelector('.shell') || assetsOf(page) !== assetsOf(document)) {
+      location.href = url;
+      return;
+    }
+    if (kind !== 'back') {
+      const next = new URL(response.url);
+      const samePlace = next.pathname === location.pathname;
+      const scroll = samePlace && kind === 'saved' ? scrollY : 0;
+      saveScroll();
+      if (samePlace && (kind === 'saved' || next.search === location.search)) history.replaceState({ scroll }, '', next);
+      else history.pushState({ scroll }, '', next);
+    }
+    const { scroll } = history.state ?? {};
+    swapPage(page);
+    scrollTo({ top: scroll ?? 0, behavior: 'instant' });
+  } catch (error) {
+    if (current.signal.aborted) return;
+    if (kind !== 'link') location.href = url;
+    else showNotice("Couldn't open the page. Check your connection and try again.");
+  } finally {
+    clearTimeout(loading);
+    if (visiting === current) {
+      visiting = null;
+      document.documentElement.classList.remove('is-loading');
+    }
+  }
+};
+
+// Each step in the history remembers how far it was scrolled.
+history.scrollRestoration = 'manual';
+let scrollTimer = 0;
+addEventListener('scroll', () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(saveScroll, 350);
+}, { passive: true });
+
+addEventListener('popstate', () => {
+  clearTimeout(scrollTimer);
+  visit(location.href, 'back');
+});
+
+// Tells a screen reader which page was opened. It is outside the body, which is replaced.
+const announcer = document.createElement('div');
+announcer.className = 'hidden-label';
+announcer.setAttribute('role', 'status');
+document.documentElement.append(announcer);
+
 // Sends a change. The server answers with where to go next, or with the form and what is wrong in it.
 const send = async (url, body) => {
   const response = await fetch(url, { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } });
   if (response.status === 204) {
-    location.href = response.headers.get('Location');
+    await visit(response.headers.get('Location'), 'saved');
     return true;
   }
   const page = await parsePage(response);
@@ -327,6 +462,11 @@ const offlineText = "Couldn't save. Check your connection and try again.";
 
 document.addEventListener('submit', async (event) => {
   const form = event.target;
+  if (form.matches('.search')) {
+    event.preventDefault();
+    visit(`${form.action}?${new URLSearchParams(new FormData(form))}`);
+    return;
+  }
   if (!form.matches('.sheet form, .quick, .quick-pop, .toast form')) return;
   event.preventDefault();
   if (form.hasAttribute('aria-busy')) return; // a double tap must not save twice
@@ -343,12 +483,11 @@ document.addEventListener('submit', async (event) => {
 });
 
 // Clicking a day in the calendar asks what was bought. On a phone the field under the calendar does that.
-const quickPop = document.querySelector('.quick-pop');
-
 const openQuick = (cell) => {
+  const quickPop = document.querySelector('.quick-pop');
   const { lastDay } = cell.parentElement.dataset;
   const { day } = cell.dataset;
-  if (!quickPop?.showPopover || day > lastDay || !matchMedia('(min-width: 900px)').matches) return false;
+  if (!quickPop?.showPopover || day > lastDay || !isWide()) return false;
 
   quickPop.elements.date.value = day;
   quickPop.elements.text.value = '';
@@ -359,11 +498,17 @@ const openQuick = (cell) => {
   return true;
 };
 
-quickPop?.querySelector('.text-action').addEventListener('click', () => {
-  const body = new URLSearchParams(new FormData(quickPop));
-  body.set('more', '1');
-  send(quickPop.action, body).catch(() => showNotice(offlineText));
-});
+const setUpQuick = () => {
+  const quickPop = document.querySelector('.quick-pop');
+  if (!quickPop?.showPopover) return;
+  makeDraggable(quickPop, quickPop.querySelector('header'));
+  keepOnScreen(quickPop);
+  quickPop.querySelector('.text-action').addEventListener('click', () => {
+    const body = new URLSearchParams(new FormData(quickPop));
+    body.set('more', '1');
+    send(quickPop.action, body).catch(() => showNotice(offlineText));
+  });
+};
 
 // Shows an amount with dots while it is typed: 45000 becomes 45.000. Anything else, like 45rb, is left alone.
 document.addEventListener('input', (event) => {
@@ -437,40 +582,50 @@ document.addEventListener('click', (event) => {
 
   if (chip) {
     event.preventDefault();
-    if (selectDay(link.dataset.day)) history.replaceState(null, '', link.href);
+    if (selectDay(link.dataset.day)) history.replaceState(history.state, '', link.href);
   } else if (link.dataset.day) {
     const isSelected = selectDay(link.dataset.day);
-    if (isSelected) history.replaceState(null, '', link.href);
+    if (isSelected) history.replaceState(history.state, '', link.href);
     const isAsking = link.classList.contains('cell') && openQuick(link);
-    if (isSelected || isAsking) event.preventDefault();
+    event.preventDefault();
+    if (!isSelected && !isAsking) visit(link.href);
   } else if (link.classList.contains('older')) {
     event.preventDefault();
     if (link.hasAttribute('aria-busy')) return;
     addOlder(link).catch(() => { location.href = link.href; });
-  } else if (link.classList.contains('check') && getComputedStyle(document.getElementById('side')).position === 'fixed') {
-    sessionStorage.setItem('reopenFilter', '1');
+  } else if (document.querySelector('.shell') && link.origin === location.origin) {
+    event.preventDefault();
+    // on a phone the filter is a pop-up, which stays open while several boxes are changed
+    const isFiltering = link.classList.contains('check') && document.getElementById('side').matches(':popover-open');
+    visit(link.href).then(() => {
+      const side = document.getElementById('side');
+      if (isFiltering && side && !side.matches(':popover-open')) side.showPopover();
+    });
   }
 });
 
-// The filter pop-up stays open while several boxes are changed.
-if (sessionStorage.getItem('reopenFilter')) {
-  sessionStorage.removeItem('reopenFilter');
-  document.getElementById('side')?.showPopover?.();
-}
-
-// without a dialog the form is the page itself
-document.querySelectorAll('main > .sheet').forEach(improveForm);
-
 // What was just done is said once: not again after a reload, and not for ever.
-if (document.querySelector('.toast')) {
+const setUpToast = () => {
+  const toast = document.querySelector('.toast');
+  if (!toast) return;
   const url = new URL(location.href);
   ['done', 'id', 'from'].forEach((name) => url.searchParams.delete(name));
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
 
-  const toast = document.querySelector('.toast');
   const hide = () => {
     if (toast.matches(':hover, :focus-within')) setTimeout(hide, 3000);
     else toast.remove();
   };
   setTimeout(hide, 10000);
-}
+};
+
+// Runs for every page, opened normally or swapped in.
+const setUpPage = () => {
+  // without a dialog the form is the page itself
+  document.querySelectorAll('main > .sheet').forEach(improveForm);
+  setUpQuick();
+  setUpToast();
+};
+
+setUpPage();
+if (history.state?.scroll) scrollTo({ top: history.state.scroll, behavior: 'instant' });

@@ -1,0 +1,35 @@
+{{define "title"}}{{.Title}} · {{.Name}}{{end}}
+
+{{define "body"}}
+<main class="center">
+  <section class="sheet" aria-labelledby="sheet-title">
+    <header>
+      <h1 id="sheet-title">{{.Title}}</h1>
+      <a class="round closes-sheet" href="{{.CloseURL}}" aria-label="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</a>
+    </header>
+    {{with .Entry}}
+    <p class="sheet-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</p>
+    <dl class="sums">
+      <div><dt>Paid by</dt><dd>{{.Payer.Name}}</dd></div>
+      <div><dt>Category</dt><dd>{{.Look.Label}}</dd></div>
+      <div><dt>Date</dt><dd>{{$.DayText}}</dd></div>
+      <div><dt>Group</dt><dd>{{$.Name}}</dd></div>
+    </dl>
+    <p class="note">Only {{.Payer.Name}} can change this expense.</p>
+    {{else}}
+    <p class="note">{{.SpaceNote}}</p>
+    <form method="post" action="{{.Action}}">
+      <p class="field-error" id="form-error" role="alert">{{.Error}}</p>
+      <label>Amount<span class="amount-field"><span aria-hidden="true">Rp</span><input name="amount" value="{{.Amount}}" inputmode="decimal" maxlength="30" placeholder="0" autocomplete="off" required{{if eq .ErrorField "amount"}} aria-invalid="true" aria-describedby="form-error"{{end}}{{if or .IsNew (eq .ErrorField "amount")}} autofocus{{end}}></span></label>
+      <label>Description<input name="description" value="{{.Description}}" maxlength="100" placeholder="makan siang" autocomplete="off" required{{if eq .ErrorField "description"}} aria-invalid="true" aria-describedby="form-error"{{end}}></label>
+      <label>Category<select name="category">{{range .Categories}}<option value="{{.Value}}"{{if eq .Value $.Category}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label>Date<input name="date" type="date" value="{{.Date}}" max="{{.MaxDate}}" required{{if eq .ErrorField "date"}} aria-invalid="true" aria-describedby="form-error"{{end}}></label>
+      <footer>
+        <button class="button" type="submit">{{if .IsNew}}Add{{else}}Save{{end}}</button>
+        {{if .DeleteAction}}<button class="outline danger" type="submit" formaction="{{.DeleteAction}}" formnovalidate>Delete</button>{{end}}
+      </footer>
+    </form>
+    {{end}}
+  </section>
+</main>
+{{end}}

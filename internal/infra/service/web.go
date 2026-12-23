@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 	"whatsupbot/internal/domain"
 	groupuc "whatsupbot/internal/usecase/group"
 	settlementuc "whatsupbot/internal/usecase/settlement"
@@ -23,6 +24,12 @@ type Web struct {
 	getEntries *spaceuc.GetEntries
 	getBalance *spaceuc.GetBalance
 	getHistory *spaceuc.GetHistory
+
+	// expense usecase
+	findExpense   *spaceuc.FindExpense
+	addExpense    *spaceuc.AddExpense
+	updateExpense *spaceuc.UpdateExpense
+	deleteExpense *spaceuc.DeleteExpense
 }
 
 func NewWeb(
@@ -34,6 +41,10 @@ func NewWeb(
 	getEntries *spaceuc.GetEntries,
 	getBalance *spaceuc.GetBalance,
 	getHistory *spaceuc.GetHistory,
+	findExpense *spaceuc.FindExpense,
+	addExpense *spaceuc.AddExpense,
+	updateExpense *spaceuc.UpdateExpense,
+	deleteExpense *spaceuc.DeleteExpense,
 ) *Web {
 	return &Web{
 		findLogin:    findLogin,
@@ -44,6 +55,11 @@ func NewWeb(
 		getEntries:   getEntries,
 		getBalance:   getBalance,
 		getHistory:   getHistory,
+
+		findExpense:   findExpense,
+		addExpense:    addExpense,
+		updateExpense: updateExpense,
+		deleteExpense: deleteExpense,
 	}
 }
 
@@ -82,4 +98,32 @@ func (s *Web) GetBalance(ctx context.Context, user *domain.User, group *domain.G
 // GetHistory lists the changes older than beforeID in the group, or the user's private ones when group is nil.
 func (s *Web) GetHistory(ctx context.Context, user *domain.User, group *domain.Group, beforeID int64) (*spaceuc.HistoryResult, error) {
 	return s.getHistory.Execute(ctx, user, group, beforeID)
+}
+
+// The methods below act on one expense of the group, or of the user's private ones when group is nil.
+
+func (s *Web) FindExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64) (*spaceuc.ExpenseResult, error) {
+	return s.findExpense.Execute(ctx, user, group, id)
+}
+
+func (s *Web) AddExpense(ctx context.Context, user *domain.User, group *domain.Group, input spaceuc.ExpenseInput, now time.Time) (*domain.Transaction, error) {
+	return s.addExpense.Execute(ctx, user, group, input, now)
+}
+
+func (s *Web) UpdateExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64, input spaceuc.ExpenseInput, now time.Time) error {
+	return s.updateExpense.Execute(ctx, user, group, id, input, now)
+}
+
+// MoveExpense changes only the day, and returns the day it was on.
+func (s *Web) MoveExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64, date, now time.Time) (time.Time, error) {
+	return s.updateExpense.Move(ctx, user, group, id, date, now)
+}
+
+func (s *Web) DeleteExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64) error {
+	return s.deleteExpense.Execute(ctx, user, group, id)
+}
+
+// UndoDeleteExpense puts a deleted expense back, and returns it.
+func (s *Web) UndoDeleteExpense(ctx context.Context, user *domain.User, group *domain.Group, id int64) (*domain.Transaction, error) {
+	return s.deleteExpense.Undo(ctx, user, group, id)
 }

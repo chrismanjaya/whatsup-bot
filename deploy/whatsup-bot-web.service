@@ -14,6 +14,8 @@ ExecStart=__WORKDIR__/whatsup-bot-web
 # localhost only: Caddy terminates TLS and proxies here
 Environment=WEB_ADDR=127.0.0.1:8081
 Environment=WEB_URL=__WEB_URL__
+# GEMINI_API_KEY, to pick categories. Written by the deploy workflow; without it the website still works
+EnvironmentFile=-__ENV_FILE__
 Restart=on-failure
 RestartSec=5
 

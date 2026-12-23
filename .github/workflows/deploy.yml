@@ -103,7 +103,7 @@ jobs:
             BOT_WORKDIR=$(systemctl show -p WorkingDirectory --value whatsup-bot)
             if [ -z "$BOT_USER" ] || [ -z "$BOT_WORKDIR" ]; then echo "whatsup-bot unit must set User= and WorkingDirectory=" >&2; exit 1; fi
             mv ~/whatsup-bot/whatsup-bot-web.new "$BOT_WORKDIR/whatsup-bot-web" && chmod +x "$BOT_WORKDIR/whatsup-bot-web"
-            sed -e "s|__USER__|$BOT_USER|g" -e "s|__WORKDIR__|$BOT_WORKDIR|g" -e "s|__WEB_URL__|${{ secrets.WEB_URL }}|g" ~/whatsup-bot/whatsup-bot-web.service.tmpl | sudo tee /etc/systemd/system/whatsup-bot-web.service > /dev/null
+            sed -e "s|__USER__|$BOT_USER|g" -e "s|__WORKDIR__|$BOT_WORKDIR|g" -e "s|__WEB_URL__|${{ secrets.WEB_URL }}|g" -e "s|__ENV_FILE__|$HOME/whatsup-bot.env|g" ~/whatsup-bot/whatsup-bot-web.service.tmpl | sudo tee /etc/systemd/system/whatsup-bot-web.service > /dev/null
             sudo systemctl daemon-reload
             sudo systemctl enable whatsup-bot-web
             sudo systemctl restart whatsup-bot-web

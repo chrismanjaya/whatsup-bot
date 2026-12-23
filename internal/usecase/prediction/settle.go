@@ -124,11 +124,20 @@ func ParseSettlementChange(text string) (change SettlementChange, ok bool) {
 	return SettlementChange{Amount: amount}, ok
 }
 
-// parseMoney reads an amount in rupiah. ok is false when it is not exactly one amount.
+// parseMoney reads an amount in rupiah from a message. ok is false when it is not exactly one amount, or too small to be meant without a unit.
 func parseMoney(text string) (amount int64, ok bool) {
+	amount, unit, ok := readMoney(text)
+	if !ok || (unit == "" && amount < minPlainAmount) {
+		return 0, false
+	}
+	return amount, true
+}
+
+// readMoney reads an amount in rupiah and the unit it was written with. ok is false when it is not exactly one amount above zero.
+func readMoney(text string) (amount int64, unit string, ok bool) {
 	match := moneyPattern.FindStringSubmatch(text)
 	if match == nil {
-		return 0, false
+		return 0, "", false
 	}
 	number, unit := match[1], match[2]
 
@@ -142,25 +151,25 @@ func parseMoney(text string) (amount int64, ok bool) {
 
 	factor := unitFactors[unit]
 	if strings.ContainsAny(whole, ".,") || len(whole)+len(decimals) > maxAmountDigit || (decimals != "" && factor == 1) {
-		return 0, false
+		return 0, "", false
 	}
 
 	// 1,5jt = 15 * 1.000.000 / 10
 	digits, err := strconv.ParseInt(whole+decimals, 10, 64)
 	if err != nil || digits > math.MaxInt64/factor {
-		return 0, false
+		return 0, "", false
 	}
 	divisor := int64(1)
 	for range decimals {
 		divisor *= 10
 	}
 	if digits*factor%divisor != 0 {
-		return 0, false
+		return 0, "", false
 	}
 
 	amount = digits * factor / divisor
-	if amount == 0 || (unit == "" && amount < minPlainAmount) {
-		return 0, false
+	if amount == 0 {
+		return 0, "", false
 	}
-	return amount, true
+	return amount, unit, true
 }

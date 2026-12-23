@@ -16,6 +16,7 @@ const (
 	pageWelcome = "welcome.html"
 	pageLogin   = "login.html"
 	pageMessage = "message.html"
+	pageExpense = "expense.html"
 
 	// the views of a space
 	pageCalendar     = "calendar.html"
@@ -63,6 +64,8 @@ type (
 		NextURL     string
 		TodayURL    string
 
+		AddURL  string
+		Notice  *noticeData // what was just done; nil when nothing
 		Mini    miniData
 		Filter  *filterData // nil when the view has no filter
 		Content any         // what the view itself shows
@@ -99,7 +102,7 @@ func parsePages() map[string]*template.Template {
 	}
 
 	result := make(map[string]*template.Template)
-	for _, name := range []string{pageWelcome, pageLogin, pageMessage} {
+	for _, name := range []string{pageWelcome, pageLogin, pageMessage, pageExpense} {
 		result[name] = parse("templates/"+layoutFile, "templates/"+name)
 	}
 	for _, name := range []string{pageCalendar, pageTransactions, pageBalance, pageHistory} {

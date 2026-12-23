@@ -2,12 +2,10 @@ package space
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
-	"whatsupbot/internal/usecase/settlement"
 	"whatsupbot/internal/util"
 )
 
@@ -27,12 +25,6 @@ type (
 		Expenses    []Expense            // oldest first
 		Settlements []*domain.Settlement // oldest first
 		PreviousDay *time.Time           // the newest day before the period with an expense or settlement; nil when there is none
-	}
-
-	Expense struct {
-		*domain.Transaction
-		Share     int64 // the user's own part
-		IsCounted bool  // the running balance includes it
 	}
 )
 
@@ -61,13 +53,8 @@ func (uc *GetEntries) Execute(ctx context.Context, user *domain.User, group *dom
 		return nil, util.WrapStd(constant.ErrInternal, "get expenses failed", err)
 	}
 	result := &EntriesResult{Members: members, Expenses: make([]Expense, 0, len(transactions))}
-	position := slices.IndexFunc(members, func(member *domain.GroupMember) bool { return member.User.ID == user.ID })
 	for _, transaction := range transactions {
-		result.Expenses = append(result.Expenses, Expense{
-			Transaction: transaction,
-			Share:       settlement.Shares(members, transaction)[position],
-			IsCounted:   group != nil && (group.BalanceSince == nil || dayOf(transaction.TransactionDate) >= dayOf(*group.BalanceSince)),
-		})
+		result.Expenses = append(result.Expenses, newExpense(transaction, members, user, group))
 	}
 
 	// find older expenses

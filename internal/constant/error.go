@@ -43,6 +43,7 @@ var (
 	ErrFutureTransactionDate    = &ErrCode{Code: 10005, Message: "transaction date is in the future"}
 	ErrTransactionUnparsed      = &ErrCode{Code: 10006, Message: "transaction missing from parse result"}
 	ErrNotTransactionOwner      = &ErrCode{Code: 10007, Message: "transaction belongs to another user"}
+	ErrInvalidDescription       = &ErrCode{Code: 10008, Message: "description is empty or too long"}
 
 	// settlement errors
 	ErrSettlementNotFound      = &ErrCode{Code: 40001, Message: "settlement not found"}

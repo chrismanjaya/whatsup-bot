@@ -58,6 +58,7 @@ func NewHandler(cfg Config, webService *service.Web) *Handler {
 	mux.Handle("GET /groups/{id}/{view}", compress(h.signedIn(h.group)))
 	mux.HandleFunc("GET /personal", h.signedIn(h.personal))
 	mux.Handle("GET /personal/{view}", compress(h.signedIn(h.personal)))
+	h.handleExpenses(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { renderNotFound(w) })
 
 	// rejects forms sent from other websites

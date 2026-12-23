@@ -52,7 +52,9 @@ type (
 		AmountIDR string
 		ShareText string
 		IsLent    bool
-		IsMine    bool
+		IsMine    bool   // shown in green; never in the personal space, where every entry is
+		URL       string // opens the expense; empty for a settlement
+		MoveURL   string // changes its day; empty when the reader may not
 	}
 )
 
@@ -84,7 +86,7 @@ func newEntries(result *spaceuc.EntriesResult, reader *domain.User, s state) []e
 
 	entries := make([]entry, 0, len(result.Expenses)+len(result.Settlements))
 	for _, expense := range result.Expenses {
-		entries = append(entries, newExpenseEntry(expense, p, s.GroupID == 0))
+		entries = append(entries, newExpenseEntry(expense, p, s))
 	}
 	for _, settlement := range result.Settlements {
 		entries = append(entries, newSettlementEntry(settlement, p))
@@ -97,7 +99,7 @@ func newEntries(result *spaceuc.EntriesResult, reader *domain.User, s state) []e
 	return entries
 }
 
-func newExpenseEntry(expense spaceuc.Expense, p people, isPersonal bool) entry {
+func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 	e := newEntry(expense.TransactionDate, expense.Amount)
 	e.ID = expense.ID
 	e.CreatedAt = expense.CreatedAt
@@ -107,7 +109,11 @@ func newExpenseEntry(expense spaceuc.Expense, p people, isPersonal bool) entry {
 	e.Look = lookOf(expense.Category)
 	e.Text = expense.Description
 	e.Payer = p.find(expense.UserID)
-	if isPersonal {
+	e.URL = s.expenseURL(expensePath(e.ID))
+	if expense.UserID == p.reader.ID {
+		e.MoveURL = s.expenseURL(expensePath(e.ID) + "/move")
+	}
+	if s.GroupID == 0 {
 		return e
 	}
 
@@ -158,17 +164,22 @@ func (s state) isShowing(e entry) bool {
 	return s.Search == "" || strings.Contains(strings.ToLower(e.Text+" "+e.Look.Label), strings.ToLower(s.Search))
 }
 
-// Detail is the line under the text: the category, and who paid.
+// Anchor is the ID of the entry on the page.
+func (e entry) Anchor() string {
+	return entryAnchor(e.ID)
+}
+
+// Detail is the line under the text: who paid. The icon shows the category.
 func (e entry) Detail() string {
 	switch {
 	case !e.IsExpense:
 		return "Settlement"
 	case e.PayerText == "":
-		return e.Look.Label
+		return ""
 	case e.IsMine:
-		return e.Look.Label + ", you paid"
+		return "you paid"
 	default:
-		return e.Look.Label + ", " + e.PayerText
+		return e.PayerText
 	}
 }
 

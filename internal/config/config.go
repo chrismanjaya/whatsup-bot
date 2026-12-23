@@ -123,6 +123,9 @@ type WebConfig struct {
 	URL       string // public address
 	IsSecure  bool   // the public address is https, so cookies are only sent over https
 	AppDBPath string
+
+	GeminiAPIKey string // picks categories; empty: only the user's earlier choices are used
+	GeminiModel  string
 }
 
 // LoadWeb reads the web server environment and applies defaults, which suit a local run.
@@ -131,6 +134,12 @@ func LoadWeb() (WebConfig, error) {
 		Addr:      os.Getenv("WEB_ADDR"),
 		URL:       strings.TrimRight(os.Getenv("WEB_URL"), "/"),
 		AppDBPath: "whatsup.db",
+
+		GeminiAPIKey: os.Getenv("GEMINI_API_KEY"),
+		GeminiModel:  os.Getenv("GEMINI_MODEL"),
+	}
+	if cfg.GeminiModel == "" {
+		cfg.GeminiModel = defaultGeminiModel
 	}
 	if cfg.Addr == "" {
 		cfg.Addr = defaultWebAddr

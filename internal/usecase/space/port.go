@@ -6,6 +6,7 @@ import (
 
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/usecase/settlement"
+	"whatsupbot/internal/usecase/transaction"
 )
 
 type (
@@ -24,6 +25,13 @@ type (
 	}
 
 	TransactionRepository interface {
+		// FindByID returns nil, nil when the transaction does not exist.
+		FindByID(ctx context.Context, transactionID int64) (*domain.Transaction, error)
+		// FindDeleted returns a deleted transaction as it last was; nil, nil when it is not deleted.
+		FindDeleted(ctx context.Context, transactionID int64) (*domain.Transaction, error)
+		// Restore puts a transaction from FindDeleted back.
+		Restore(ctx context.Context, transaction *domain.Transaction) error
+
 		GetListByPeriod(ctx context.Context, userID int64, groupID *int64, from, to time.Time, transactionType domain.TransactionType, limit, offset int) ([]*domain.Transaction, int, error)
 		// GetListPersonal returns what the user recorded outside any group.
 		GetListPersonal(ctx context.Context, userID int64, from, to time.Time, transactionType domain.TransactionType) ([]*domain.Transaction, error)
@@ -34,5 +42,20 @@ type (
 	// GroupBalance is the running balance that settle shows in WhatsApp.
 	GroupBalance interface {
 		Execute(ctx context.Context, group *domain.Group) (*settlement.Balance, error)
+	}
+
+	// Recorder saves an expense with the same rules as WhatsApp.
+	Recorder interface {
+		Execute(ctx context.Context, req transaction.RecordRequest) (*domain.Transaction, error)
+	}
+
+	// Amender changes or deletes an expense with the same rules as WhatsApp.
+	Amender interface {
+		Execute(ctx context.Context, req transaction.AmendRequest) (*transaction.AmendResult, error)
+	}
+
+	// CategorySuggester picks a category; it always returns a valid one.
+	CategorySuggester interface {
+		Execute(ctx context.Context, user *domain.User, description string, amount int64) domain.Category
 	}
 )

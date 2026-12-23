@@ -52,6 +52,9 @@ var directErrorMessages = map[int]string{
 
 	// integration errors
 	constant.ErrPrivateChatOnly.Code: "Send *mcp* in a private chat, not in a group.",
+
+	// web errors
+	constant.ErrWebNotReady.Code: "The website isn't set up yet.",
 }
 
 // directErrors pairs each direct line with the error's emoji from Frankie's pools.

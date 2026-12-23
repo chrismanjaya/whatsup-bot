@@ -15,6 +15,7 @@ import (
 	settlementuc "whatsupbot/internal/usecase/settlement"
 	transactionuc "whatsupbot/internal/usecase/transaction"
 	useruc "whatsupbot/internal/usecase/user"
+	websessionuc "whatsupbot/internal/usecase/websession"
 	"whatsupbot/internal/util"
 )
 
@@ -50,6 +51,10 @@ type Chatbot struct {
 	// integration usecase
 	generateMCPToken *integrationuc.GenerateMCPToken
 
+	// web session usecase
+	issueWebLogin *websessionuc.IssueLogin
+	logoutAllWeb  *websessionuc.LogoutAll
+
 	// persona usecase
 	picker *personauc.Picker
 }
@@ -70,6 +75,8 @@ func NewChatbot(
 	getDetailReport *reportuc.GetDetail,
 	getSummaryReport *reportuc.GetSummary,
 	generateMCPToken *integrationuc.GenerateMCPToken,
+	issueWebLogin *websessionuc.IssueLogin,
+	logoutAllWeb *websessionuc.LogoutAll,
 	picker *personauc.Picker,
 ) *Chatbot {
 	return &Chatbot{
@@ -88,6 +95,8 @@ func NewChatbot(
 		getDetailReport:   getDetailReport,
 		getSummaryReport:  getSummaryReport,
 		generateMCPToken:  generateMCPToken,
+		issueWebLogin:     issueWebLogin,
+		logoutAllWeb:      logoutAllWeb,
 		picker:            picker,
 	}
 }
@@ -103,6 +112,9 @@ type IncomingMessage struct {
 	IsReply    bool
 	IsGroup    bool
 	GroupName  string // empty when unknown
+
+	// SenderAltJID is the sender's other WhatsApp ID, empty when unknown. It can be a phone number, so it is never logged.
+	SenderAltJID string `json:"-"`
 
 	// MentionedJIDs are the mentioned members, by every ID WhatsApp knows them by.
 	MentionedJIDs []string
@@ -128,14 +140,14 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 
 	// help works for everyone, registered or not, in any chat; the user is only read for the persona setting
 	if action == predictionuc.ACTION_HELP {
-		user, _ = s.validateUser.Execute(ctx, message.SenderJID)
+		user, _ = s.validateUser.Execute(ctx, message.SenderJID, message.SenderAltJID)
 		p := personauc.Of(user)
 		return render.RenderHelp(p.HelpIntro, p.Name, message.IsGroup)
 	}
 
 	// validate user
 	if action != predictionuc.ACTION_REGISTRATION {
-		if user, err = s.validateUser.Execute(ctx, message.SenderJID); err != nil {
+		if user, err = s.validateUser.Execute(ctx, message.SenderJID, message.SenderAltJID); err != nil {
 			util.LogError("validate user failed", err, "chat_jid", message.SenderJID)
 
 			return s.handleErrorEvent(ctx, message.SenderJID, nil, constant.ErrUserNotRegister)
@@ -144,7 +156,12 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 
 	// validate group
 	if message.IsGroup {
-		if group, err = s.validateGroup.Execute(ctx, message.ChatJID, message.SenderJID, message.GroupName); err != nil {
+		// join as the ID they registered with, which may not be the one this chat uses
+		memberJID := message.SenderJID
+		if user != nil {
+			memberJID = user.JID
+		}
+		if group, err = s.validateGroup.Execute(ctx, message.ChatJID, memberJID, message.GroupName); err != nil {
 			util.LogError("validate group failed", err, "chat_jid", message.ChatJID, "sender_jid", message.SenderJID)
 
 			return s.handleErrorEvent(ctx, message.SenderJID, user, constant.ErrInvalidGroup)
@@ -184,6 +201,12 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 	case predictionuc.ACTION_MCP:
 		return s.GenerateMCPToken(ctx, message.SenderJID, user, message.IsGroup)
 
+	case predictionuc.ACTION_WEB:
+		return s.IssueWebLogin(ctx, message.SenderJID, user, group)
+
+	case predictionuc.ACTION_WEB_LOGOUT:
+		return s.LogoutWeb(ctx, message.SenderJID, user)
+
 	case predictionuc.ACTION_PERSONA:
 		return s.SetPersona(ctx, message.SenderJID, message.Text, user)
 
@@ -196,6 +219,11 @@ func (s *Chatbot) ProcessIncomingMessage(ctx context.Context, message *IncomingM
 // RegisterUser registers the sender. In a group they also join it at once: the group check before this ran while they were still unknown.
 func (s *Chatbot) RegisterUser(ctx context.Context, message *IncomingMessage) []render.Reply {
 	jid := message.SenderJID
+
+	// already registered from a chat that uses their other ID
+	if known, err := s.validateUser.Execute(ctx, message.SenderJID, message.SenderAltJID); err == nil {
+		jid = known.JID
+	}
 
 	registeredUser, err := s.registerUser.Execute(ctx, jid, message.Text)
 	if err == nil && registeredUser != nil {
@@ -502,6 +530,23 @@ func (s *Chatbot) ProcessRedirect(ctx context.Context, delivery RecordDelivery) 
 // RunRecordBatcher flushes queued record messages until ctx is done, handing each finished message to deliver.
 func (s *Chatbot) RunRecordBatcher(ctx context.Context, deliver func(context.Context, RecordDelivery)) {
 	s.recordBatcher.Run(ctx, deliver)
+}
+
+// IssueWebLogin sends the user a one-time link to the website.
+func (s *Chatbot) IssueWebLogin(ctx context.Context, jid string, user *domain.User, group *domain.Group) []render.Reply {
+	result, err := s.issueWebLogin.Execute(ctx, user, group)
+	if err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+	return render.RenderWebLogin(result, user)
+}
+
+// LogoutWeb signs the user out of the website on every device.
+func (s *Chatbot) LogoutWeb(ctx context.Context, jid string, user *domain.User) []render.Reply {
+	if err := s.logoutAllWeb.Execute(ctx, user); err != nil {
+		return s.handleErrorEvent(ctx, jid, user, err)
+	}
+	return render.RenderWebLogout()
 }
 
 func (s *Chatbot) GenerateMCPToken(ctx context.Context, jid string, user *domain.User, isGroup bool) []render.Reply {

@@ -1,10 +1,12 @@
 APP_NAME   := whatsupbot
 CMD_DIR    := ./cmd/bot
 MCP_CMD_DIR := ./cmd/mcp
+WEB_CMD_DIR := ./cmd/web
 BACKUP_CMD_DIR := ./cmd/backup
 BIN_DIR    := bin
 BIN        := $(BIN_DIR)/$(APP_NAME)
 MCP_BIN    := $(BIN_DIR)/$(APP_NAME)-mcp
+WEB_BIN    := $(BIN_DIR)/$(APP_NAME)-web
 
 GO         ?= go
 GOFLAGS    ?=
@@ -37,15 +39,20 @@ run: ## Run the bot locally
 run-mcp: ## Run the MCP server locally
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) run $(GOFLAGS) $(MCP_CMD_DIR)
 
+.PHONY: run-web
+run-web: ## Run the website locally
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) run $(GOFLAGS) $(WEB_CMD_DIR)
+
 .PHONY: backup
 backup: ## Back up the local app DB into backups/
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) run $(GOFLAGS) $(BACKUP_CMD_DIR)
 
 .PHONY: build
-build: ## Build bot and MCP server binaries into bin/
+build: ## Build bot, MCP server and website binaries into bin/
 	@mkdir -p $(BIN_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) $(CMD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(MCP_BIN) $(MCP_CMD_DIR)
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WEB_BIN) $(WEB_CMD_DIR)
 
 .PHONY: build-linux
 build-linux: ## Cross-compile for linux (requires a cgo cross toolchain, e.g. zig cc)
@@ -54,6 +61,8 @@ build-linux: ## Cross-compile for linux (requires a cgo cross toolchain, e.g. zi
 		$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)-$(GOOS_LINUX)-$(GOARCH) $(CMD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) GOOS=$(GOOS_LINUX) GOARCH=$(GOARCH) \
 		$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(MCP_BIN)-$(GOOS_LINUX)-$(GOARCH) $(MCP_CMD_DIR)
+	CGO_ENABLED=$(CGO_ENABLED) GOOS=$(GOOS_LINUX) GOARCH=$(GOARCH) \
+		$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WEB_BIN)-$(GOOS_LINUX)-$(GOARCH) $(WEB_CMD_DIR)
 
 .PHONY: test
 test: ## Run tests with race detector
@@ -87,7 +96,7 @@ check: fmt vet lint test ## Run fmt, vet, lint and test
 
 .PHONY: clean
 clean: ## Remove build artifacts
-	rm -rf $(BIN_DIR) cmd/bot/bot cmd/mcp/mcp
+	rm -rf $(BIN_DIR) cmd/bot/bot cmd/mcp/mcp cmd/web/web
 
 .PHONY: reset-db
 reset-db: ## Delete local app DB (keeps WhatsApp session)

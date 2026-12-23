@@ -260,6 +260,15 @@ var (
 				"My lab, my rules: secret keys are only handed over in private. Send *mcp* to me directly.",
 			},
 		},
+
+		// web errors
+		constant.ErrWebNotReady.Code: {
+			Emoji: "🚧",
+			Messages: []string{
+				"Frankie is still building the website, bos. Everything works here in the chat for now.",
+				"*hammer noises* ...the website isn't open yet, bos. Keep telling me things here.",
+			},
+		},
 	}
 )
 

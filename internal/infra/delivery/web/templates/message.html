@@ -1,0 +1,12 @@
+{{define "title"}}{{.Title}} · Whatsup{{end}}
+{{define "body"}}
+<main class="center">
+  <div class="card">
+    {{template "logo"}}
+    <h1>{{.Title}}</h1>
+    <p>{{.Text}}</p>
+    {{if .Command}}<p class="command">{{.Command}}</p>{{end}}
+    <p><a href="/">Go to the start page</a></p>
+  </div>
+</main>
+{{end}}

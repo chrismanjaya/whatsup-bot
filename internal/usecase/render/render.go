@@ -15,6 +15,10 @@ type (
 
 		IsQuotedReplied bool // send Text as a quoted reply to the message the incoming message replied to
 		Metadata        Metadata
+
+		// Private is sent to the sender alone before Text, for what a group must not see. When it cannot be delivered, PrivateFailed replaces Text.
+		Private       string
+		PrivateFailed string
 	}
 
 	Metadata struct {
@@ -53,6 +57,8 @@ const (
 	templateNameGimmick = "gimmick.tmpl"
 
 	templateNameMCPToken = "mcp_token.tmpl"
+	templateNameWebLogin = "web_login.tmpl"
+	templateNameWebGroup = "web_group.tmpl"
 
 	templateNameHelp        = "help.tmpl"
 	templateNamePersonaMenu = "persona_menu.tmpl"
@@ -156,6 +162,18 @@ type (
 	// MCP token template data
 	TemplateDataMCPToken struct {
 		MCPURL string
+	}
+
+	// Web sign-in link template data
+	TemplateDataWebLogin struct {
+		LoginURL string
+	}
+
+	// Web group address template data
+	TemplateDataWebGroup struct {
+		GroupURL   string
+		UserName   string
+		IsLinkSent bool
 	}
 
 	// Help template data

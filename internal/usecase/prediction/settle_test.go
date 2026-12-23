@@ -111,3 +111,19 @@ func TestPredictSettleActions(t *testing.T) {
 		t.Errorf("reply to a friend = %v, want %v", got, ACTION_RECORD)
 	}
 }
+
+func TestPredictWebActions(t *testing.T) {
+	ctx := context.Background()
+	for text, want := range map[string]Action{
+		"web":              ACTION_WEB,
+		"/Web":             ACTION_WEB,
+		"web  logout":      ACTION_WEB_LOGOUT,
+		"web hosting 50rb": ACTION_RECORD,
+	} {
+		for _, isGroup := range []bool{true, false} {
+			if got := PredictAction(ctx, text, "", isGroup, false); got != want {
+				t.Errorf("PredictAction(%q, group %v) = %v, want %v", text, isGroup, got, want)
+			}
+		}
+	}
+}

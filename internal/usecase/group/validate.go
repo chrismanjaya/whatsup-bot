@@ -20,7 +20,8 @@ func NewValidate(groupRepo GroupRepository, userRepo UserRepository) *Validate {
 }
 
 // Execute finds or creates the group identified by groupJID and adds the
-// sender (memberJID) to it.
+// sender (memberJID) to it, if they are registered. A changed groupName is
+// saved; an empty one means it is unknown, and keeps the saved name.
 func (uc *Validate) Execute(ctx context.Context, groupJID, memberJID, groupName string) (*domain.Group, error) {
 	group, err := uc.getGroup(ctx, groupJID, groupName)
 	if err != nil {
@@ -42,16 +43,32 @@ func (uc *Validate) getGroup(ctx context.Context, jid, name string) (*domain.Gro
 	}
 
 	if existing != nil {
-		return existing, nil
+		return uc.syncName(ctx, existing, name)
 	}
 
-	// not found, create new group
+	// not found, create new group; the jid stands in until the name is known
+	if name == "" {
+		name = jid
+	}
 	newGroup, err := uc.createGroup(ctx, jid, name)
 	if err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "create group failed", err)
 	}
 
 	return newGroup, nil
+}
+
+func (uc *Validate) syncName(ctx context.Context, group *domain.Group, name string) (*domain.Group, error) {
+	if name == "" || name == group.Name {
+		return group, nil
+	}
+
+	if err := uc.groupRepo.UpdateName(ctx, group.ID, name); err != nil {
+		return nil, util.WrapStd(constant.ErrInternal, "update group name failed", err)
+	}
+	group.Name = name
+
+	return group, nil
 }
 
 func (uc *Validate) createGroup(ctx context.Context, jid, name string) (*domain.Group, error) {

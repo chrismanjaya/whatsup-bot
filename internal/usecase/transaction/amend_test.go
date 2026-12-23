@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
 )
@@ -51,7 +52,10 @@ func TestAmendIsConfirmation(t *testing.T) {
 func TestAmendUpdateKeepsUnsetFields(t *testing.T) {
 	repo := &fakeTransactionRepo{}
 
-	result, err := NewAmend(repo).Execute(context.Background(), AmendRequest{
+	uc := NewAmend(repo)
+	uc.now = func() time.Time { return receivedAt }
+
+	result, err := uc.Execute(context.Background(), AmendRequest{
 		User:   &domain.User{ID: 1},
 		Target: amendTarget(),
 		Action: AmendActionUpdate,
@@ -98,5 +102,40 @@ func TestAmendRejectsOtherUsersTransaction(t *testing.T) {
 	})
 	if !errors.Is(err, constant.ErrNotTransactionOwner) || len(repo.deleted) != 0 {
 		t.Fatalf("err = %v, deleted %v; want ErrNotTransactionOwner and nothing deleted", err, repo.deleted)
+	}
+}
+
+func TestAmendUpdateValidatesChange(t *testing.T) {
+	tests := []struct {
+		name    string
+		change  TransactionDraft
+		wantErr error
+	}{
+		{name: "accepts today", change: TransactionDraft{Date: day(28)}},
+		{name: "rejects a future date", change: TransactionDraft{Date: day(29)}, wantErr: constant.ErrFutureTransactionDate},
+		{name: "accepts the maximum amount", change: TransactionDraft{Amount: maxTransactionAmount}},
+		{name: "rejects an amount above the maximum", change: TransactionDraft{Amount: maxTransactionAmount + 1}, wantErr: constant.ErrInvalidTransactionAmount},
+		{name: "rejects a negative amount", change: TransactionDraft{Amount: -1}, wantErr: constant.ErrInvalidTransactionAmount},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeTransactionRepo{}
+			uc := NewAmend(repo)
+			uc.now = func() time.Time { return receivedAt }
+
+			_, err := uc.Execute(context.Background(), AmendRequest{
+				User:   &domain.User{ID: 1},
+				Target: amendTarget(),
+				Action: AmendActionUpdate,
+				Change: tt.change,
+			})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if isSaved := len(repo.updated) == 1; isSaved != (tt.wantErr == nil) {
+				t.Fatalf("saved = %v with err %v", isSaved, err)
+			}
+		})
 	}
 }

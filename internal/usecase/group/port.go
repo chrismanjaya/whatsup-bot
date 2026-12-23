@@ -16,6 +16,7 @@ type (
 		Create(ctx context.Context, group *domain.Group) error
 		FindByID(ctx context.Context, groupID int64) (*domain.Group, error)
 		FindByJID(ctx context.Context, jid string) (*domain.Group, error)
+		UpdateName(ctx context.Context, groupID int64, name string) error
 
 		AddMember(ctx context.Context, groupID, userID int64) error
 		GetListMember(ctx context.Context, groupID int64) ([]*domain.User, error)

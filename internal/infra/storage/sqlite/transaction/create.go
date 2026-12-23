@@ -2,6 +2,7 @@ package transaction
 
 import (
 	"context"
+	"database/sql"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
 )
@@ -21,23 +22,31 @@ const createQuery = `
 `
 
 func (r *Repository) Create(ctx context.Context, transaction *domain.Transaction) error {
-	res, err := r.db.ExecContext(ctx, createQuery,
-		transaction.UserID,
-		transaction.Description,
-		transaction.Type,
-		transaction.Amount,
-		transaction.Category,
-		transaction.IsShared,
-		transaction.GroupID,
-		transaction.TransactionDate,
-	)
+	id, err := r.logChange(ctx, domain.EventActionAdd, 0, func(tx *sql.Tx) (int64, error) {
+		res, err := tx.ExecContext(ctx, createQuery,
+			transaction.UserID,
+			transaction.Description,
+			transaction.Type,
+			transaction.Amount,
+			transaction.Category,
+			transaction.IsShared,
+			transaction.GroupID,
+			transaction.TransactionDate,
+		)
+		if err != nil {
+			return 0, util.Wrap(err, "insert transaction failed")
+		}
+
+		id, err := res.LastInsertId()
+		if err != nil {
+			return 0, util.Wrap(err, "get last insert id failed")
+		}
+		return id, nil
+	})
 	if err != nil {
-		return util.Wrap(err, "insert transaction failed")
+		return err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return util.Wrap(err, "get last insert id failed")
-	}
+
 	transaction.ID = id
 	return nil
 }

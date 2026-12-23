@@ -32,7 +32,7 @@ var (
 	// commands match the whole message (or its first word, for commands that take arguments), so "beli menu 20k" or "split bill 50k" stay records
 	helpCommands        = []string{"help", "menu", "bantuan", "fitur", "?"}
 	personaCommand      = "persona"
-	registrationCommand = "register" // register <name> <email>
+	registrationCommand = "register" // register <name> [email]
 	mcpCommand          = "mcp"
 	splitCommand        = "split"
 
@@ -156,7 +156,7 @@ func isExactCommand(text, command string) bool {
 	return len(words) == 1 && words[0] == command
 }
 
-// firstWordIs matches a command that takes arguments, e.g. "register <name> <email>".
+// firstWordIs matches a command that takes arguments, e.g. "register <name> [email]".
 func firstWordIs(text, command string) bool {
 	words := commandWords(text)
 	return len(words) > 0 && words[0] == command

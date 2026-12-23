@@ -22,7 +22,7 @@ var directErrorMessages = map[int]string{
 	constant.ErrInvalidRequest.Code:     "Message not recognized. Example: coffee 5k today. Send *help* to see all features.",
 	constant.ErrInvalidGroup.Code:       "That transaction was recorded in another chat. Change it from that chat.",
 	constant.ErrInvalidUser.Code:        "That transaction isn't yours. Only the person who recorded it can change it.",
-	constant.ErrUserNotRegister.Code:    "You're not registered yet. Send: *register <name> <email>*",
+	constant.ErrUserNotRegister.Code:    "You're not registered yet. Send: *register <name>*",
 	constant.ErrAlreadyRegister.Code:    "You're already registered.",
 	constant.ErrTooManyRequests.Code:    "Too many requests right now. Please send that again in a minute.",
 	constant.ErrServiceUnavailable.Code: "Service temporarily unavailable. Please send that again in a moment.",

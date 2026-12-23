@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"whatsupbot/internal/config"
+	"whatsupbot/internal/domain"
 	mcpHandler "whatsupbot/internal/infra/delivery/mcp"
 	"whatsupbot/internal/infra/service"
 	"whatsupbot/internal/infra/storage/sqlite"
@@ -29,7 +30,8 @@ func Build(ctx context.Context, cfg config.MCPConfig) (*mcpHandler.Handler, erro
 
 	// setup repository
 	userRepo := userRepo.NewRepo(sqliteClient.Client())
-	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client())
+	// the mcp server only reads, so the event source is never used
+	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	mcpTokenRepo := mcpTokenRepo.NewRepo(sqliteClient.Client())
 
 	// setup usecase module

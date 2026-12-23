@@ -2,7 +2,7 @@ package transaction
 
 import (
 	"context"
-	"whatsupbot/internal/constant"
+	"database/sql"
 	"whatsupbot/internal/domain"
 	"whatsupbot/internal/util"
 )
@@ -18,24 +18,19 @@ const updateQuery = `
 `
 
 func (r *Repository) Update(ctx context.Context, transaction *domain.Transaction) error {
-	res, err := r.db.ExecContext(ctx, updateQuery,
-		transaction.Description,
-		transaction.Type,
-		transaction.Amount,
-		transaction.Category,
-		transaction.TransactionDate,
-		transaction.ID,
-	)
-	if err != nil {
-		return util.Wrap(err, "update transaction failed")
-	}
-	count, err := res.RowsAffected()
-	if err != nil {
-		return util.Wrap(err, "rows affected")
-	}
-	if count == 0 {
-		return util.Wrap(constant.ErrTransactionNotFound, "transaction not found")
-	}
+	_, err := r.logChange(ctx, domain.EventActionUpdate, transaction.ID, func(tx *sql.Tx) (int64, error) {
+		if _, err := tx.ExecContext(ctx, updateQuery,
+			transaction.Description,
+			transaction.Type,
+			transaction.Amount,
+			transaction.Category,
+			transaction.TransactionDate,
+			transaction.ID,
+		); err != nil {
+			return 0, util.Wrap(err, "update transaction failed")
+		}
+		return transaction.ID, nil
+	})
 
-	return nil
+	return err
 }

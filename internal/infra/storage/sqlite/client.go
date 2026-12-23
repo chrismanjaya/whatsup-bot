@@ -23,8 +23,9 @@ const (
 	driverName  = "sqlite3"
 	busyTimeout = 5000
 
-	// WAL lets the mcp server read while the bot writes to the same file
-	dataSourceNameTemplate = "file:%s?_foreign_keys=on&_busy_timeout=%d&_journal_mode=WAL"
+	// WAL lets the mcp server read while the bot writes to the same file.
+	// Immediate transactions take the write lock up front, so one that reads before it writes waits for another process instead of failing with "database is locked".
+	dataSourceNameTemplate = "file:%s?_foreign_keys=on&_busy_timeout=%d&_journal_mode=WAL&_txlock=immediate"
 )
 
 func NewClient(ctx context.Context, cfg Config) (*Client, error) {

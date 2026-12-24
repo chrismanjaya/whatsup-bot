@@ -511,7 +511,7 @@ let visiting = null;
 const saveScroll = () => history.replaceState({ ...history.state, scroll: scrollY }, '');
 
 // Finds the same control on the new page, so the keyboard carries on from where it was.
-const controlKey = (element) => [element.tagName, element.classList[0], element.dataset.day ?? (element.textContent.trim() || element.ariaLabel || element.name)].join('|');
+const controlKey = (element) => [element.tagName, element.classList[0], element.dataset.day ?? element.dataset.key ?? (element.textContent.trim() || element.ariaLabel || element.name)].join('|');
 
 const swapPage = (page) => {
   const focused = document.activeElement;
@@ -768,7 +768,7 @@ document.addEventListener('click', (event) => {
   } else if (document.querySelector('.shell') && link.origin === location.origin) {
     event.preventDefault();
     // on a phone the filter is a pop-up, which stays open while several boxes are changed
-    const isFiltering = link.classList.contains('check') && document.getElementById('side').matches(':popover-open');
+    const isFiltering = link.matches('.check, .only') && document.getElementById('side').matches(':popover-open');
     visit(link.href).then(() => {
       const side = document.getElementById('side');
       if (isFiltering && side && !side.matches(':popover-open')) side.showPopover();

@@ -26,7 +26,9 @@ type (
 		Person   *personData // for a member
 		Tone     string      // for a category
 		URL      string      // shows or hides it
+		OnlyURL  string      // hides all others, or shows them again; empty when there are no others
 		IsHidden bool
+		IsOnly   bool // all others are hidden
 	}
 
 	inputData struct {
@@ -35,7 +37,7 @@ type (
 	}
 )
 
-// newFilterData offers the members, and the categories used in the period or hidden before.
+// newFilterData offers the members, and the categories used in the period or chosen before.
 func newFilterData(result *spaceuc.EntriesResult, reader *domain.User, s state) *filterData {
 	data := &filterData{
 		Count:    s.filterCount(),
@@ -46,18 +48,30 @@ func newFilterData(result *spaceuc.EntriesResult, reader *domain.User, s state) 
 
 	if s.GroupID != 0 {
 		p := people{reader: reader, members: result.Members}
+		ids := make([]int64, 0, len(result.Members))
+		for _, member := range result.Members {
+			ids = append(ids, member.User.ID)
+		}
 		for _, member := range result.Members {
 			person := p.find(member.User.ID)
 			label := member.User.Name
 			if member.User.ID == reader.ID {
 				label += " (You)"
 			}
-			data.Members = append(data.Members, filterItem{
+			item := filterItem{
 				Label:    label,
 				Person:   &person,
 				URL:      s.withMemberToggled(member.User.ID).url(),
 				IsHidden: slices.Contains(s.HiddenMembers, member.User.ID),
-			})
+			}
+			if others := without(ids, member.User.ID); len(others) > 0 {
+				item.IsOnly = !item.IsHidden && len(without(others, s.HiddenMembers...)) == 0
+				if item.IsOnly {
+					others = nil
+				}
+				item.OnlyURL = s.withHiddenMembers(others).url()
+			}
+			data.Members = append(data.Members, item)
 		}
 	}
 
@@ -67,16 +81,21 @@ func newFilterData(result *spaceuc.EntriesResult, reader *domain.User, s state) 
 	}
 	used[categorySettlement] = len(result.Settlements) > 0
 	add := func(key string, look look) {
-		isHidden := slices.Contains(s.HiddenCategories, key)
-		if !used[key] && !isHidden {
+		if !used[key] && !slices.Contains(s.HiddenCategories, key) && !slices.Contains(s.OnlyCategories, key) {
 			return
 		}
-		data.Categories = append(data.Categories, filterItem{
+		item := filterItem{
 			Label:    look.Label,
 			Tone:     look.Tone,
 			URL:      s.withCategoryToggled(key).url(),
-			IsHidden: isHidden,
-		})
+			OnlyURL:  s.withCategories(key).url(),
+			IsHidden: s.isCategoryHidden(key),
+			IsOnly:   slices.Equal(s.OnlyCategories, []string{key}),
+		}
+		if item.IsOnly {
+			item.OnlyURL = s.withCategories().url()
+		}
+		data.Categories = append(data.Categories, item)
 	}
 	for _, category := range domain.AllCategories {
 		add(category.String(), lookOf(category))
@@ -89,9 +108,14 @@ func newFilterData(result *spaceuc.EntriesResult, reader *domain.User, s state) 
 	return data
 }
 
+// without returns a copy of list without the items.
+func without(list []int64, items ...int64) []int64 {
+	return slices.DeleteFunc(slices.Clone(list), func(item int64) bool { return slices.Contains(items, item) })
+}
+
 func keptInputs(values url.Values) []inputData {
 	var inputs []inputData
-	for _, name := range []string{paramDate, paramHideMember, paramHideCategory} {
+	for _, name := range []string{paramDate, paramHideMember, paramHideCategory, paramOnlyCategory} {
 		for _, value := range values[name] {
 			inputs = append(inputs, inputData{Name: name, Value: value})
 		}

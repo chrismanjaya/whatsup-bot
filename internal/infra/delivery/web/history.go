@@ -43,6 +43,9 @@ var actionLooks = map[domain.EventAction]actionLook{
 	domain.EventActionRestore: {"restored", "M4 9h10a5 5 0 0 1 0 10h-3M4 9l4-4M4 9l4 4"},
 }
 
+// A settle-up is worded apart from an expense, and a new one has its own icon and colour.
+const actionSettle = "settle"
+
 func newHistoryData(result *spaceuc.HistoryResult, reader *domain.User, s state, today time.Time) historyData {
 	p := people{reader: reader, members: result.Members}
 
@@ -75,7 +78,11 @@ func newChangeData(change spaceuc.Change, p people, today time.Time) changeData 
 	}
 	isSettlement := change.EntityType == domain.EventEntitySettlement
 	if isSettlement {
-		data.Text = "payment from " + p.object(current.FromUserID) + " to " + p.object(current.ToUserID)
+		if change.Action == domain.EventActionAdd {
+			data.Action, data.Icon, data.Verb = actionSettle, settlementLook.Icon, "recorded"
+		}
+		data.Verb += " a settle-up:"
+		data.Text = p.paid(current.FromUserID, current.ToUserID)
 	}
 
 	if change.Before != nil && change.After != nil {

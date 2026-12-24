@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"time"
 
 	"whatsupbot/internal/domain"
@@ -47,6 +49,8 @@ type (
 		Chips []entry
 		More  int
 		Dots  []entry
+
+		HasSettlement bool // the day is outlined
 	}
 
 	// dateLink is a day in the big or the small calendar.
@@ -159,6 +163,10 @@ func newCellData(link dateLink, day time.Time, entries []entry, today time.Time)
 	}
 	if settlements := countSettlements(entries); settlements > 0 {
 		cell.Title += ", " + plural(settlements, "settlement")
+		cell.HasSettlement = true
+		// first, so a busy day doesn't leave them out
+		entries = slices.Clone(entries)
+		slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(settlementOrder(a), settlementOrder(b)) })
 	}
 
 	cell.Chips = entries
@@ -168,6 +176,13 @@ func newCellData(link dateLink, day time.Time, entries []entry, today time.Time)
 	}
 	cell.Dots = entries[:min(len(entries), maxDots)]
 	return cell
+}
+
+func settlementOrder(e entry) int {
+	if e.IsSettlement() {
+		return 0
+	}
+	return 1
 }
 
 func countSettlements(entries []entry) int {

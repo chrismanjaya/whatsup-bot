@@ -6,9 +6,9 @@
     <div class="weeks" data-last-day="{{.LastDay}}">
       {{range .Cells}}<a class="{{template "day-class" .}} cell" href="{{.URL}}" data-day="{{.ID}}" aria-label="{{.Title}}"{{if .IsSelected}} aria-current="true"{{end}}>
         <span class="number">{{.Label}}</span>
-        {{range .Chips}}<span class="chip tone-{{.Look.Tone}}" title="{{.Text}}, {{.AmountIDR}}"{{if .URL}} data-sheet="{{.URL}}"{{end}}{{if .MoveURL}} data-move="{{.MoveURL}}" draggable="true"{{end}}>{{if .PayerText}}{{template "person" .Payer}}{{end}}<span>{{.Text}}</span></span>{{end}}
+        {{range .Chips}}<span class="chip tone-{{.Look.Tone}}" title="{{.Text}}, {{.AmountIDR}}"{{if .URL}} data-sheet="{{.URL}}"{{end}}{{if .MoveURL}} data-move="{{.MoveURL}}" draggable="true"{{end}}>{{if .PayerText}}{{template "person" .Payer}}{{else if .AmountTone}}<span class="person flow-{{.AmountTone}}" role="img" aria-label="{{if .IsIncome}}Income{{else}}Expense{{end}}">{{if .IsIncome}}+{{else}}−{{end}}</span>{{end}}<span>{{.Text}}</span></span>{{end}}
         {{if .More}}<span class="more">{{.More}} more</span>{{end}}
-        {{if .Dots}}<span class="dots">{{range .Dots}}<i class="tone-{{.Look.Tone}}"></i>{{end}}</span>{{end}}
+        {{if .Dots}}<span class="dots">{{range .Dots}}<i class="{{if .AmountTone}}flow-{{.AmountTone}}{{else}}tone-{{.Look.Tone}}{{end}}"></i>{{end}}</span>{{end}}
       </a>{{end}}
     </div>
   </section>

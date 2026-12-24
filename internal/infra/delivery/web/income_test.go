@@ -122,3 +122,20 @@ func TestPersonalBalance(t *testing.T) {
 		t.Fatalf("landed on %s", path)
 	}
 }
+
+func TestCalendarMarksIncomeAndExpense(t *testing.T) {
+	s := newSite(t)
+	s.record(domain.Income, alice, 0, "2026-12-20", "gaji", 1000000, domain.CategorySalary)
+	s.spend(alice, 0, "2026-12-20", "kopi", 25000, domain.CategoryFood)
+	s.spend(alice, trip, "2026-12-20", "hotel", 400000, domain.CategoryHousing)
+	a := s.signIn(alice, 0)
+
+	expect(t, "personal", 200, 200, a.open(s.url+"/personal/calendar"),
+		`aria-label="Income">+</span><span>gaji`, `aria-label="Expense">−</span><span>kopi`,
+		`<i class="flow-income">`, `<i class="flow-expense">`)
+
+	// a group shows who paid instead
+	body := a.open(s.url + spacePath(trip, viewCalendar))
+	expect(t, "group", 200, 200, body, `aria-hidden="true">A</span><span>hotel`, `<i class="tone-housing">`)
+	expectNone(t, "group", body, "flow-")
+}

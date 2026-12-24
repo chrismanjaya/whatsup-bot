@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"whatsupbot/internal/constant"
@@ -118,10 +120,24 @@ func (h *Handler) space(w http.ResponseWriter, r *http.Request, user *domain.Use
 
 	data := newSpaceData(user, group, result.Groups, view, req.state, req.today)
 	data.User.Devices = newDevicesData(devices, req.today)
+	data.HasDays = view.Key == viewCalendar
+	data.HidesSide, data.HidesDays = hiddenPanels(r)
 	data.Filter = req.filter
 	data.Content = content
 	data.Notice = h.newNotice(r.Context(), &req, r.URL.Query())
 	render(w, http.StatusOK, view.Page, data)
+}
+
+// panelsCookie lists the side panels the reader has hidden. app.js writes it; reading it here keeps them from flashing by on every page.
+const panelsCookie = "panels"
+
+func hiddenPanels(r *http.Request) (side, days bool) {
+	cookie, err := r.Cookie(panelsCookie)
+	if err != nil {
+		return false, false
+	}
+	names := strings.Split(cookie.Value, ".")
+	return slices.Contains(names, "no-side"), slices.Contains(names, "no-days")
 }
 
 func (h *Handler) renderSpaceError(w http.ResponseWriter, view viewInfo, err error) {

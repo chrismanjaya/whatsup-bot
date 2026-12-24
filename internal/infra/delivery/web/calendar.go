@@ -60,7 +60,8 @@ type (
 	dayData struct {
 		ID         string
 		Title      string
-		Total      string
+		Count      string // how many entries; empty when there are none
+		Total      string // what was spent; empty when nothing was
 		Income     string // empty when there is none
 		Entries    []entry
 		EmptyText  string
@@ -193,6 +194,9 @@ func newDayData(link dateLink, day time.Time, entries []entry, s state, today ti
 		Entries:    entries,
 		IsSelected: link.IsSelected,
 		IsFuture:   link.ID > isoDay(today),
+	}
+	if len(entries) > 0 {
+		data.Count = plural(len(entries), "transaction")
 	}
 	if total, count := sumExpenses(entries); count > 0 {
 		data.Total = rupiah(total)

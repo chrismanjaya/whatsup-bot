@@ -4,7 +4,7 @@
   <section class="month" aria-label="{{.Name}}">
     <div class="month-head"><div><h2>{{.Name}}</h2><span><strong>{{.Total}}</strong> spent, {{.Count}}{{with .Income}}, <b class="income">{{.}}</b> received{{end}}</span></div></div>
     {{range .Entries}}
-    {{if .URL}}<a class="row opens-sheet{{if .IsMine}} is-mine{{end}}" id="{{.Anchor}}" href="{{.URL}}">{{else}}<div class="row{{if .IsMine}} is-mine{{end}}">{{end}}
+    {{if .URL}}<a class="row opens-sheet{{if .IsMine}} is-mine{{else if .IsOthers}} is-others{{end}}" id="{{.Anchor}}" href="{{.URL}}">{{else}}<div class="row{{if .IsMine}} is-mine{{else if .IsOthers}} is-others{{end}}">{{end}}
       <span class="row-date{{if .IsWeekend}} is-weekend{{end}}">{{.DayNumber}}<small>{{.Weekday}}</small></span>
       {{template "badge" .Look}}
       <span class="entry-text">{{.Text}}{{with .Detail}}<small class="narrow">{{.}}</small>{{end}}</span>

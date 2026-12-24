@@ -49,6 +49,31 @@ const addOlder = async (link) => {
   link.replaceWith(...months.children);
 };
 
+// The side panels can be hidden, for a wider calendar. A cookie tells the server, so the next page comes without them.
+const panels = ['no-side', 'no-days'];
+
+const showPanelState = () => document.querySelectorAll('.bar [data-panel]').forEach((button) => {
+  const isHidden = document.documentElement.classList.contains(button.dataset.panel);
+  button.setAttribute('aria-expanded', String(!isHidden));
+  button.dataset.tip = `${isHidden ? 'Show' : 'Hide'} panel`;
+});
+
+const togglePanel = (name, isHidden) => {
+  const { classList } = document.documentElement;
+  classList.toggle(name, isHidden);
+  const hidden = panels.filter((panel) => classList.contains(panel)).join('.');
+  document.cookie = `panels=${hidden}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  showPanelState();
+};
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-panel]');
+  if (!button) return;
+  togglePanel(button.dataset.panel);
+  // the button that closes a panel goes away with it
+  if (!button.offsetWidth) document.querySelector(`.bar [data-panel="${button.dataset.panel}"]`).focus();
+});
+
 const isPlainClick = (event) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 // Pickers for the expense form. The browser's own fields stay in the form, hidden, and hold the values.
@@ -518,8 +543,9 @@ const showSheet = (page) => {
     if (placeholder && isWide()) placeBeside(dialog, placeholder.closest('.cell'));
   }
   const field = dialog.querySelector('[autofocus]');
-  if (wasOpen && !field) sheet.querySelector('.closes-sheet').focus(); // what had the focus is gone
-  field?.focus();
+  // without a field, the window itself: the browser would pick the first button and circle it
+  if (!field) sheet.tabIndex = -1;
+  (field ?? sheet).focus();
   field?.select(); // a wrong amount is replaced by typing
   return true;
 };
@@ -648,6 +674,17 @@ const visitInFilter = async (url) => {
   await visit(url);
   const side = document.getElementById('side');
   if (isOpen && side && !side.matches(':popover-open')) side.showPopover();
+};
+
+// The date picker below the month stays open while going from month to month.
+const visitInMonthMenu = async (link) => {
+  const { ariaLabel } = link;
+  await visit(link.href);
+  const menu = document.querySelector('.month-menu');
+  if (!menu) return;
+  menu.open = true;
+  // the arrow keeps the focus, for the next press
+  menu.querySelector(`.mini-head a[aria-label="${ariaLabel}"]`).focus({ preventScroll: true });
 };
 
 const searchURL = (form) => {
@@ -813,9 +850,14 @@ document.addEventListener('click', (event) => {
     event.preventDefault();
     if (selectDay(link.dataset.day)) history.replaceState(history.state, '', link.href);
   } else if (link.dataset.day) {
+    const menu = link.closest('.month-menu');
+    if (menu) menu.open = false;
     const isSelected = selectDay(link.dataset.day);
     if (isSelected) history.replaceState(history.state, '', link.href);
-    const isAsking = link.classList.contains('cell') && addOn(link);
+    // "2 more" shows the list of the day instead of adding to it
+    const isMore = Boolean(event.target.closest('.more'));
+    if (isMore) togglePanel('no-days', false);
+    const isAsking = !isMore && link.classList.contains('cell') && addOn(link);
     event.preventDefault();
     if (!isSelected && !isAsking) visit(link.href);
   } else if (link.classList.contains('older')) {
@@ -825,6 +867,7 @@ document.addEventListener('click', (event) => {
   } else if (document.querySelector('.shell') && link.origin === location.origin) {
     event.preventDefault();
     if (link.matches('.check, .only')) visitInFilter(link.href);
+    else if (link.matches('.month-menu .mini-head a')) visitInMonthMenu(link);
     else visit(link.href);
   }
 });
@@ -846,6 +889,7 @@ const setUpToast = () => {
 
 // Runs for every page, opened normally or swapped in.
 const setUpPage = () => {
+  showPanelState();
   // without a dialog the form is the page itself
   document.querySelectorAll('main > .sheet').forEach(improveForm);
   setUpToast();

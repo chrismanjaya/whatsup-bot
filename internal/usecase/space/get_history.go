@@ -35,9 +35,10 @@ type (
 	Snapshot struct {
 		Amount int64 `json:"amount"`
 
-		Description     string          `json:"description"`
-		Category        domain.Category `json:"category"`
-		TransactionDate time.Time       `json:"transaction_date"`
+		Type            domain.TransactionType `json:"type"`
+		Description     string                 `json:"description"`
+		Category        domain.Category        `json:"category"`
+		TransactionDate time.Time              `json:"transaction_date"`
 
 		FromUserID     int64     `json:"from_user_id"`
 		ToUserID       int64     `json:"to_user_id"`
@@ -58,7 +59,11 @@ func (uc *GetHistory) Execute(ctx context.Context, user *domain.User, group *dom
 	}
 
 	// get events, one extra to know whether there are more
-	events, err := uc.eventRepo.GetListExpense(ctx, user.ID, groupIDOf(group), beforeID, historyLimit+1)
+	getList := uc.eventRepo.GetListExpense
+	if group == nil {
+		getList = uc.eventRepo.GetListAll
+	}
+	events, err := getList(ctx, user.ID, groupIDOf(group), beforeID, historyLimit+1)
 	if err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "get history failed", err)
 	}

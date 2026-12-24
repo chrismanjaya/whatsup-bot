@@ -65,7 +65,7 @@ func (h *Handler) group(w http.ResponseWriter, r *http.Request, user *domain.Use
 	h.space(w, r, user, groupID)
 }
 
-// personal shows the signed-in user's private expenses. The address holds no user, so there is nothing to change to see someone else's.
+// personal shows the signed-in user's private expenses and income. The address holds no user, so there is nothing to change to see someone else's.
 func (h *Handler) personal(w http.ResponseWriter, r *http.Request, user *domain.User) {
 	h.space(w, r, user, 0)
 }
@@ -164,6 +164,9 @@ func (h *Handler) buildCalendar(ctx context.Context, req *spaceRequest) (any, er
 	if req.group == nil {
 		total, _ := sumExpenses(monthEntries)
 		summary := summaryData{Label: "Spent in " + req.state.Date.Format("January"), Amount: rupiah(total)}
+		if income := sumIncome(monthEntries); income > 0 {
+			summary.Income = rupiah(income)
+		}
 		return newCalendarData(entries, req.state, req.today, summary), nil
 	}
 	balance, err := h.webService.GetBalance(ctx, req.user, req.group)
@@ -216,6 +219,7 @@ func newSpaceData(user *domain.User, group *domain.Group, groups []*domain.Group
 		View:       view,
 		Heading:    view.Label,
 		AddURL:     s.expenseURL("/new"),
+		AddLabel:   "Add " + s.noun(),
 		Mini:       newMiniData(s, today),
 	}
 	if group != nil {

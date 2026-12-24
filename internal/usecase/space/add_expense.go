@@ -9,7 +9,7 @@ import (
 	"whatsupbot/internal/util"
 )
 
-// AddExpense saves a new expense paid by the user.
+// AddExpense saves a new expense paid by the user, or an income in the private space.
 type AddExpense struct {
 	groupRepo GroupRepository
 	suggester CategorySuggester
@@ -29,19 +29,22 @@ func (uc *AddExpense) Execute(ctx context.Context, user *domain.User, group *dom
 	}
 
 	// validate input
-	input, err := input.clean(now)
+	input, err := input.clean(group, now)
 	if err != nil {
 		return nil, err
+	}
+	if input.Type == "" {
+		input.Type = domain.Expense
 	}
 
 	// pick a category
 	if input.Category == "" {
-		input.Category = uc.suggester.Execute(ctx, user, input.Description, input.Amount)
+		input.Category = uc.suggester.Execute(ctx, user, input.Type, input.Description, input.Amount)
 	}
 
 	// save expense: one for today keeps the time, like in WhatsApp
 	draft := transaction.TransactionDraft{
-		Type:        domain.Expense,
+		Type:        input.Type,
 		Amount:      input.Amount,
 		Category:    input.Category,
 		Description: input.Description,

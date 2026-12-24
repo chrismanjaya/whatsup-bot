@@ -20,7 +20,7 @@
     <footer><button class="button" type="submit">Save</button><button class="text-action" type="button">More options</button></footer>
   </form>{{end}}
   <aside class="day-panel" aria-label="Selected day">
-    <p class="summary {{.Summary.Tone}}"><span>{{.Summary.Label}}</span><strong>{{.Summary.Amount}}</strong></p>
+    <p class="summary {{.Summary.Tone}}"><span>{{.Summary.Label}}</span><strong>{{.Summary.Amount}}</strong>{{with .Summary.Income}}<small class="income">{{.}} received</small>{{end}}</p>
     {{with .Quick}}<form class="quick" method="post" action="{{.Action}}"{{if .IsHidden}} hidden{{end}}>
       <input type="hidden" name="date" value="{{.Date}}">
       <input name="text" maxlength="200" placeholder="kopi 25rb" aria-label="Add an expense to this day, like kopi 25rb" autocomplete="off" enterkeyhint="done" required>
@@ -29,12 +29,12 @@
     <div aria-live="polite">
     {{range .Days}}
     <section class="day" id="day-{{.ID}}"{{if .IsFuture}} data-future{{end}}{{if not .IsSelected}} hidden{{end}}>
-      <div class="day-head"><h2>{{.Title}}</h2><span>{{.Total}}</span></div>
+      <div class="day-head"><h2>{{.Title}}</h2><span>{{.Total}}{{with .Income}} <b class="income">+{{.}}</b>{{end}}</span></div>
       {{range .Entries}}
       {{if .URL}}<a class="entry opens-sheet" href="{{.URL}}">{{else}}<div class="entry">{{end}}
         {{template "badge" .Look}}
         <span class="entry-text">{{.Text}}{{with .Detail}}<small>{{.}}</small>{{end}}</span>
-        <span class="entry-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
+        <span class="entry-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
       {{if .URL}}</a>{{else}}</div>{{end}}
       {{else}}<p class="note">{{.EmptyText}}</p>{{end}}
     </section>

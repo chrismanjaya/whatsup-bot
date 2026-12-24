@@ -66,11 +66,12 @@ type (
 		NextURL     string
 		TodayURL    string
 
-		AddURL  string
-		Notice  *noticeData // what was just done; nil when nothing
-		Mini    miniData
-		Filter  *filterData // nil when the view has no filter
-		Content any         // what the view itself shows
+		AddURL   string
+		AddLabel string
+		Notice   *noticeData // what was just done; nil when nothing
+		Mini     miniData
+		Filter   *filterData // nil when the view has no filter
+		Content  any         // what the view itself shows
 	}
 
 	linkData struct {

@@ -20,10 +20,10 @@ const findLastCategoryQuery = `
 	LIMIT 1
 `
 
-// FindLastCategory returns the category the user last gave an expense with this description; empty when there is none. "other" doesn't count, because it is also what a failed guess leaves behind.
-func (r *Repository) FindLastCategory(ctx context.Context, userID int64, description string) (domain.Category, error) {
+// FindLastCategory returns the category the user last gave a transaction of this type with this description; empty when there is none. "other" doesn't count, because it is also what a failed guess leaves behind.
+func (r *Repository) FindLastCategory(ctx context.Context, userID int64, transactionType domain.TransactionType, description string) (domain.Category, error) {
 	var category domain.Category
-	err := r.db.QueryRowContext(ctx, findLastCategoryQuery, userID, domain.Expense, description, domain.CategoryOther).Scan(&category)
+	err := r.db.QueryRowContext(ctx, findLastCategoryQuery, userID, transactionType, description, domain.CategoryOther).Scan(&category)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

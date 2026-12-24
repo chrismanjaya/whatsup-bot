@@ -22,6 +22,7 @@ const (
 	fieldAmount      = "amount"
 	fieldDescription = "description"
 	fieldCategory    = "category"
+	fieldType        = "type"
 	fieldDate        = "date"
 	fieldText        = "text"
 	fieldMore        = "more" // open the full form instead of saving
@@ -67,6 +68,8 @@ type (
 	// expenseData is the form to add or change an expense, or its details when it is someone else's.
 	expenseData struct {
 		formData
+		HasType     bool // the personal space: choose between expense and income
+		IsIncome    bool
 		Description string
 		Category    string
 		Categories  []categoryOption
@@ -156,6 +159,9 @@ func (h *Handler) addExpense(w http.ResponseWriter, r *entryRequest) {
 func (h *Handler) quickAddExpense(w http.ResponseWriter, r *entryRequest) {
 	line := prediction.ParseExpenseLine(r.PostFormValue(fieldText), parseDay(r.PostFormValue(fieldDate)), h.now())
 	form := expenseForm{Description: line.Description, Date: line.Date}
+	if line.IsIncome && r.group == nil {
+		form.Type = domain.Income
+	}
 	if line.Amount > 0 {
 		form.Amount = groupDigits(line.Amount)
 	}
@@ -201,6 +207,7 @@ func (h *Handler) showExpense(w http.ResponseWriter, r *entryRequest) {
 	data := h.editExpenseForm(r)
 	data.Description = expense.Description
 	data.Category = lookupCategory(expense.Category).String()
+	data.IsIncome = expense.Type == domain.Income
 	data.Date = isoDay(expense.TransactionDate)
 	if expense.Amount > 0 {
 		data.Amount = groupDigits(expense.Amount)
@@ -258,7 +265,7 @@ func (h *Handler) done(w http.ResponseWriter, r *entryRequest, s state, n notice
 }
 
 func (h *Handler) newExpenseData(r *entryRequest) expenseData {
-	data := expenseData{formData: h.newFormData(r)}
+	data := expenseData{formData: h.newFormData(r), HasType: r.group == nil}
 	data.Note = "Personal. Only you can see it."
 	if r.group != nil {
 		data.Note = data.Name + ". Split equally between the members."
@@ -276,7 +283,7 @@ func (h *Handler) newFormData(r *entryRequest) formData {
 
 func (h *Handler) newExpenseForm(r *entryRequest) expenseData {
 	data := h.newExpenseData(r)
-	data.Title, data.SubmitText = "Add expense", "Add"
+	data.Title, data.SubmitText = "Add "+r.state.noun(), "Add"
 	data.IsNew = true
 	data.Action = r.state.expenseURL("")
 	data.Categories = append([]categoryOption{{Look: autoLook}}, categoryOptions...)
@@ -285,7 +292,7 @@ func (h *Handler) newExpenseForm(r *entryRequest) expenseData {
 
 func (h *Handler) editExpenseForm(r *entryRequest) expenseData {
 	data := h.newExpenseData(r)
-	data.Title = "Edit expense"
+	data.Title = "Edit " + r.state.noun()
 	data.Action = r.state.expenseURL(entryPath(r.id))
 	data.DeleteAction = r.state.expenseURL(entryPath(r.id) + "/delete")
 	data.Categories = categoryOptions
@@ -294,6 +301,7 @@ func (h *Handler) editExpenseForm(r *entryRequest) expenseData {
 
 // expenseForm is what was typed, kept as it is to show it again next to an error.
 type expenseForm struct {
+	Type        domain.TransactionType
 	Amount      string
 	Description string
 	Category    string
@@ -302,6 +310,7 @@ type expenseForm struct {
 
 func readForm(r *http.Request) expenseForm {
 	return expenseForm{
+		Type:        domain.TransactionType(r.PostFormValue(fieldType)),
 		Amount:      r.PostFormValue(fieldAmount),
 		Description: r.PostFormValue(fieldDescription),
 		Category:    r.PostFormValue(fieldCategory),
@@ -312,6 +321,7 @@ func readForm(r *http.Request) expenseForm {
 func (f expenseForm) input() spaceuc.ExpenseInput {
 	amount, _ := prediction.ParseAmount(f.Amount) // 0 is refused
 	return spaceuc.ExpenseInput{
+		Type:        f.Type,
 		Description: f.Description,
 		Amount:      amount,
 		Category:    domain.Category(f.Category),
@@ -341,6 +351,7 @@ func renderExpenseForm(w http.ResponseWriter, data expenseData, form expenseForm
 
 // fill shows what was typed.
 func (d *expenseData) fill(form expenseForm) {
+	d.IsIncome = form.Type == domain.Income
 	d.Amount, d.Description, d.Category = form.Amount, form.Description, form.Category
 	if !form.Date.IsZero() {
 		d.Date = isoDay(form.Date)
@@ -427,7 +438,7 @@ func (h *Handler) newNotice(ctx context.Context, req *spaceRequest, values url.V
 	}
 	path := entryPath(id)
 	if values.Get(paramNotice) == noticeDeleted {
-		return &noticeData{Text: "Expense deleted", UndoAction: req.state.expenseURL(path + "/restore")}
+		return &noticeData{Text: capitalize(req.state.noun()) + " deleted", UndoAction: req.state.expenseURL(path + "/restore")}
 	}
 
 	var data noticeData
@@ -448,7 +459,7 @@ func (h *Handler) newNotice(ctx context.Context, req *spaceRequest, values url.V
 	case noticeSaved:
 		data.Text = "Changes saved"
 	case noticeRestored:
-		data.Text = "Expense restored"
+		data.Text = capitalize(req.state.noun()) + " restored"
 	case noticePaid:
 		result, err := h.webService.FindSettlement(ctx, req.user, req.group, id)
 		if err != nil || !result.IsOwner {

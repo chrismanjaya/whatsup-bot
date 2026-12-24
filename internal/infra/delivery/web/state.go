@@ -150,6 +150,14 @@ func (s state) filterCount() int {
 	return count
 }
 
+// noun names what the space holds: only the personal one has income.
+func (s state) noun() string {
+	if s.GroupID == 0 {
+		return "transaction"
+	}
+	return "expense"
+}
+
 // toggled returns a copy of list with item added, or removed when it was there.
 func toggled[T comparable](list []T, item T) []T {
 	result := slices.Clone(list)

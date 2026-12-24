@@ -88,23 +88,23 @@ func TestPrivateExpensesStayPrivate(t *testing.T) {
 	// my personal space shows my private expenses, and nothing from a group
 	for _, view := range []string{viewCalendar, viewTransactions, viewHistory} {
 		body := a.open(s.url + "/personal/" + view)
-		expect(t, view, http.StatusOK, http.StatusOK, body, "alice-secret", "Rp777.000")
-		expectNone(t, "personal "+view, body, "home-dinner", "trip-hotel", "bob-secret", "alice-salary")
+		expect(t, view, http.StatusOK, http.StatusOK, body, "alice-secret", "Rp777.000", "alice-salary", "Rp999.000")
+		expectNone(t, "personal "+view, body, "home-dinner", "trip-hotel", "bob-secret", "trip-refund")
 	}
 
 	// another member never sees them, whatever they add to the address
 	for _, query := range []string{"", "?user=1", "?user_id=1", "?hide_member=2", "?q=secret", "?before=999"} {
 		for _, view := range []string{viewCalendar, viewTransactions, viewHistory} {
-			expectNone(t, "bob's "+view+query, b.open(s.url+"/personal/"+view+query), "alice-secret", "777.000")
+			expectNone(t, "bob's "+view+query, b.open(s.url+"/personal/"+view+query), "alice-secret", "777.000", "alice-salary")
 			expectNone(t, "carol's "+view+query, c.open(s.url+"/personal/"+view+query), "alice-secret", "bob-secret")
 		}
 	}
 
-	// no group shows a private expense, not even to its owner. Income shows nowhere
+	// no group shows a private expense, not even to its owner, nor any income
 	for _, reader := range []*browser{a, b} {
 		for _, view := range views {
 			body := reader.open(s.url + spacePath(trip, view.Key))
-			expectNone(t, "group "+view.Key, body, "alice-secret", "bob-secret", "777.000", "888.000", "home-dinner", "trip-refund")
+			expectNone(t, "group "+view.Key, body, "alice-secret", "bob-secret", "777.000", "888.000", "home-dinner", "trip-refund", "alice-salary")
 		}
 	}
 

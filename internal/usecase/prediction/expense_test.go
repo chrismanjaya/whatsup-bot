@@ -35,6 +35,17 @@ func TestParseExpenseLine(t *testing.T) {
 	}
 }
 
+func TestParseExpenseLineGuessesIncome(t *testing.T) {
+	for text, want := range map[string]bool{
+		"gaji 10jt": true, "10jt Gaji Desember": true, "kemarin bonus 500rb": true, "refund tokopedia 50rb": true,
+		"bayar gaji 2jt": false, "kopi 25rb": false, "50rb": false, "": false,
+	} {
+		if got := ParseExpenseLine(text, time.Now(), time.Now()).IsIncome; got != want {
+			t.Errorf("%q income = %v, want %v", text, got, want)
+		}
+	}
+}
+
 func TestParseAmount(t *testing.T) {
 	for text, want := range map[string]int64{
 		"45000": 45000, " 45.000 ": 45000, "45RB": 45000, "Rp 1,5jt": 1500000, "500": 500,

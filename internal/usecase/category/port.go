@@ -9,8 +9,8 @@ import (
 
 type (
 	TransactionRepository interface {
-		// FindLastCategory returns the category the user last gave an expense with this description; empty when there is none.
-		FindLastCategory(ctx context.Context, userID int64, description string) (domain.Category, error)
+		// FindLastCategory returns the category the user last gave a transaction of this type with this description; empty when there is none.
+		FindLastCategory(ctx context.Context, userID int64, transactionType domain.TransactionType, description string) (domain.Category, error)
 	}
 
 	Interpreter interface {

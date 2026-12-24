@@ -194,6 +194,11 @@ func (e entry) IsSettlement() bool {
 	return !e.IsExpense && !e.IsIncome
 }
 
+// IsOthers reports whether another member of the group paid the expense. Those show in a lighter colour. A settlement is between two members and has a look of its own.
+func (e entry) IsOthers() bool {
+	return e.PayerText != "" && !e.IsMine
+}
+
 // Anchor is the ID of the entry on the page.
 func (e entry) Anchor() string {
 	return entryAnchor(!e.IsSettlement(), e.ID)

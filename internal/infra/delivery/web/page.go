@@ -64,6 +64,11 @@ type (
 		View       viewInfo
 		Heading    string
 
+		// side panels, which the reader can hide
+		HasDays   bool // the view has the panel of the selected day
+		HidesSide bool
+		HidesDays bool
+
 		// month links; empty when the view shows no month
 		PreviousURL string
 		NextURL     string

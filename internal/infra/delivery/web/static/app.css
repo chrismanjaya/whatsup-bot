@@ -53,6 +53,10 @@
 .person-3 { --tone: #b06000; }
 .person-4 { --tone: #5f6368; }
 
+/* income or expense, in the personal calendar */
+.flow-income { --tone: var(--income); }
+.flow-expense { --tone: var(--expense); }
+
 * { box-sizing: border-box; }
 
 body {
@@ -424,6 +428,7 @@ dialog .drag-bar { margin: -16px -24px 8px; padding: 6px 12px 6px 24px; }
   .chip, .more { display: none; }
   .dots { display: flex; justify-content: center; gap: 3px; }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); filter: brightness(.82) saturate(1.3); }
+  .dots [class*='flow-'] { filter: none; }
   .day-panel { position: static; width: auto; height: auto; padding: 16px; }
 
   .months, .balance { gap: 12px; }

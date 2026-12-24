@@ -122,6 +122,7 @@ svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-l
 .card form { width: 100%; }
 .button { width: 100%; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--primary); color: #ffffff; font-weight: 500; }
 .button:hover { background: var(--primary-hover); }
+.button:disabled { background: var(--fill); color: #5f6368; cursor: default; }
 .note { color: var(--muted); font-size: 14px; }
 .command, code { border-radius: 8px; background: #e9eef6; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .command { padding: 10px 16px; font-size: 16px; }
@@ -185,9 +186,14 @@ code { padding: 2px 6px; font-size: 14px; }
 .cell:hover { background: #f8fafd; }
 .cell:focus-visible { outline-offset: -3px; }
 .number { align-self: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 13px; font-size: 13px; line-height: 26px; text-align: center; }
-.chip { height: 24px; padding: 0 6px 0 4px; border-radius: 6px; background: var(--tone); color: var(--text); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.chip { height: 24px; padding: 0 6px 0 4px; border-radius: 6px; background: var(--deep); color: #ffffff; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+/* a darker shade of the category colour, so white text on it can be read */
+.chip { --deep: color-mix(in srgb, var(--tone), #000000 48%); }
+@supports (color: oklch(from red l c h)) { .chip { --deep: oklch(from var(--tone) .52 calc(c * 1.25) h); } }
 .chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip .person { width: 16px; height: 16px; box-shadow: 0 0 0 1px #ffffff; font-size: 11px; }
+.chip .flow { flex: none; width: 8px; height: 8px; margin-left: 2px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 1px #ffffff; }
+.chip .flow-income { background: #3ddc68; } /* brighter than the amounts, to stand out on the dark bar */
 .more { padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 24px; }
 .dots { display: none; }
 .person { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--tone); color: #ffffff; font-size: 13px; line-height: 1; display: grid; place-items: center; }
@@ -271,6 +277,15 @@ dialog::backdrop { background: rgba(31, 31, 31, .16); } /* light, to read the pa
 .drag-bar:hover, .drag-bar.is-dragging { background: var(--fill); }
 dialog .drag-bar { margin: -16px -24px 8px; padding: 6px 12px 6px 24px; }
 .sheet h1 { font-size: 20px; }
+/* the details of an entry */
+.sheet .tools { justify-content: flex-end; gap: 4px; }
+.sheet .tools form { margin: 0; }
+.tools .round { padding: 0; border: 0; background: transparent; }
+.tools .round:hover, .tools .menu[open] .round { background: var(--fill); }
+.tools .grip { margin-right: auto; }
+.tools .menu svg { stroke-width: 3.5; }
+.tools .menu-panel { top: calc(100% + 4px); min-width: 160px; }
+.tools + h1 { font-size: 24px; }
 .sheet form { margin-top: 12px; display: flex; flex-direction: column; gap: 16px; }
 .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* filled fields: grey, with a blue line while in use */
@@ -285,6 +300,16 @@ dialog .drag-bar { margin: -16px -24px 8px; padding: 6px 12px 6px 24px; }
 .amount-field:focus-within { border-bottom-color: var(--primary); box-shadow: 0 1px var(--primary); }
 .amount-field:has([aria-invalid]) { border-bottom-color: var(--danger); box-shadow: 0 1px var(--danger); }
 .line [aria-invalid] { box-shadow: inset 0 -3px var(--danger); }
+.amount-field .round { align-self: center; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; }
+.amount-field .round:hover { background: var(--fill); }
+.calculator { inset: auto; width: min(300px, calc(100vw - 16px)); margin: 0; padding: 14px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(31, 31, 31, .3), 0 8px 24px rgba(31, 31, 31, .2); }
+.calculator output { display: block; min-height: 34px; font-size: 24px; line-height: 34px; text-align: right; overflow-wrap: anywhere; }
+.calculator p { min-height: 22px; margin: 0 0 10px; color: var(--muted); text-align: right; }
+.calculator-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.calculator-keys button { height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--form); color: var(--text); font-size: 18px; }
+.calculator-keys button:hover { background: var(--fill); }
+.calculator-keys .is-sign { background: var(--tonal); color: var(--on-tonal); }
+.calculator-keys .is-result, .calculator-keys .is-result:hover { background: var(--primary); color: #ffffff; }
 .picker { cursor: pointer; display: flex; align-items: center; gap: 12px; }
 .picker > span:not(.tile-icon) { flex: 1; min-width: 0; }
 .picker:has(.tile-icon) { padding: 0 12px 0 8px; }

@@ -90,9 +90,14 @@ func TestOnlyTheOwnerChangesAnExpense(t *testing.T) {
 			expect(t, tt.name+action, status, tt.want, body)
 			expectNone(t, tt.name+action, body, "alice-secret")
 		}
+		status, _, body := tt.who.get(fmt.Sprintf("%s%s/expenses/%d/edit", s.url, tt.space, tt.id))
+		expect(t, tt.name+" editing", status, tt.want, body)
 		if tt.want != http.StatusForbidden {
-			status, _, body := tt.who.get(fmt.Sprintf("%s%s/expenses/%d", s.url, tt.space, tt.id))
-			expect(t, tt.name+" reading", status, tt.want, body)
+			for _, path := range []string{fmt.Sprintf("/%d", tt.id), fmt.Sprintf("/new?copy=%d", tt.id)} {
+				status, _, body := tt.who.get(s.url + tt.space + "/expenses" + path)
+				expect(t, tt.name+" reading "+path, status, tt.want, body)
+				expectNone(t, tt.name+" reading "+path, body, "alice-secret")
+			}
 		}
 	}
 
@@ -134,7 +139,7 @@ func TestOnlyTheOwnerChangesAnExpense(t *testing.T) {
 	// another member can look, without a form
 	body := b.open(fmt.Sprintf("%s%s/expenses/%d", s.url, inTrip, shared))
 	expect(t, "details", http.StatusOK, http.StatusOK, body, "trip-hotel", "you owe Rp20.000", "Only Alice can change")
-	expectNone(t, "details", body, `name="amount"`, "/delete")
+	expectNone(t, "details", body, `name="amount"`, "/delete", "/edit")
 	expectNone(t, "bob's calendar", b.open(s.url+inTrip+"/calendar"), "data-move")
 }
 
@@ -154,7 +159,7 @@ func TestAddEditMoveDeleteUndo(t *testing.T) {
 	}
 
 	// edit
-	body = b.open(page + "/1?view=transactions&date=2026-11")
+	body = b.open(page + "/1/edit?view=transactions&date=2026-11")
 	expect(t, "form", status, http.StatusOK, body, `value="1.500.000"`, `" selected>Housing</option>`, `value="2026-11-30"`, `max="2026-12-22"`, "WhatsApp group. Split equally")
 	expect(t, "category icon", 200, 200, body, `data-path="`+lookOf(domain.CategoryHousing).Icon+`"`) // not escaped like a link
 	status, _, body = b.post(page+"/1?view=transactions&date=2026-11", formFor("1.400.000", "hotel bali", "housing", "2026-11-30"))
@@ -298,4 +303,29 @@ func TestTransactionRowsNameTheCategoryOnlyInTheIcon(t *testing.T) {
 		expect(t, view, http.StatusOK, http.StatusOK, body, `role="img" aria-label="Food"`, "Alice paid")
 		expectNone(t, view, body, "<small>Food", "Food, Alice")
 	}
+}
+
+func TestDetailsAndDuplicate(t *testing.T) {
+	s := newSite(t)
+	a := s.signIn(alice, 0)
+	id := s.record(domain.Income, alice, 0, "2026-12-05", "bonus", 1500000, domain.CategorySalary)
+	page := fmt.Sprintf("%s/personal/expenses", s.url)
+	before := s.dump()
+
+	// my own opens as details, not as a form
+	body := a.open(fmt.Sprintf("%s/%d?view=calendar&date=2026-12-05", page, id))
+	expect(t, "details", 200, 200, body, `sheet-amount income">Rp1.500.000`, "<dd>Income</dd>", "<dd>Salary</dd>", "Sat, 5 Dec",
+		"/personal/expenses/1/edit?", "/personal/expenses/1/delete?", "/personal/expenses/new?", "copy=1", "Duplicate")
+	expectNone(t, "details", body, `name="amount"`, "can change this", "Paid by")
+
+	// a duplicate is only filled in: the user adds it
+	body = a.open(page + "/new?copy=1&view=calendar&date=2026-12-22")
+	expect(t, "duplicate", 200, 200, body, "Add transaction", `value="1.500.000"`, `value="bonus"`, `" selected>Salary</option>`, `value="CR" checked`, `value="2026-12-05"`, `action="/personal/expenses?`)
+	expectNone(t, "duplicate", body, "data-edits")
+	expect(t, "edit", 200, 200, a.open(page+"/1/edit"), "data-edits", `value="1.500.000"`)
+	if after := s.dump(); after != before {
+		t.Fatalf("something was saved:\n%s", after)
+	}
+	status, _, _ := a.get(page + "/new?copy=nope")
+	expect(t, "copy of nothing", status, http.StatusNotFound, "")
 }

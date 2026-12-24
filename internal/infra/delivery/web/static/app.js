@@ -10,6 +10,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   openMenus().forEach((menu) => {
+    event.preventDefault(); // only the menu closes, not the window it is in
     menu.open = false;
     menu.querySelector('summary').focus();
   });
@@ -259,11 +260,151 @@ const pickDate = (input) => {
   show();
 };
 
+// Works out what was typed as an amount: 11.000+22rb*2. Returns null when it makes no sense or is not above zero.
+// Numbers are read like the server does: dots or commas group thousands, or mark decimals.
+const readNumber = (text, unit) => {
+  const factor = { k: 1e3, rb: 1e3, ribu: 1e3, jt: 1e6, juta: 1e6 }[unit] ?? 1;
+  if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(text)) return Number(text.replace(/[.,]/g, '')) * factor;
+  if (/^\d+([.,]\d+)?$/.test(text)) return Number(text.replace(',', '.')) * factor;
+  return NaN;
+};
+
+const calculate = (text) => {
+  const source = text.toLowerCase().replace(/\s+/g, '');
+  const tokens = source.match(/\d[\d.,]*(?:ribu|juta|rb|jt|k)?|[-+*/()]/g) ?? [];
+  if (!tokens.length || tokens.join('') !== source) return null;
+
+  let at = 0;
+  const value = () => {
+    const token = tokens[at];
+    at += 1;
+    if (token === '(') {
+      const inside = sum();
+      if (tokens[at] !== ')') return NaN;
+      at += 1;
+      return inside;
+    }
+    const [, number, unit] = /^([\d.,]+)(\D*)$/.exec(token ?? '') ?? [];
+    return number ? readNumber(number, unit) : NaN;
+  };
+  const product = () => {
+    let result = value();
+    while (tokens[at] === '*' || tokens[at] === '/') {
+      at += 1;
+      result = tokens[at - 1] === '*' ? result * value() : result / value();
+    }
+    return result;
+  };
+  const sum = () => {
+    let result = product();
+    while (tokens[at] === '+' || tokens[at] === '-') {
+      at += 1;
+      result = tokens[at - 1] === '+' ? result + product() : result - product();
+    }
+    return result;
+  };
+
+  const result = Math.round(sum());
+  return at === tokens.length && Number.isSafeInteger(result) && result > 0 ? result : null;
+};
+
+const plainSigns = (text) => text.replace(/[×x]/gi, '*').replace(/[÷:]/g, '/').replace(/−/g, '-');
+const withDots = (amount) => String(amount).replace(/\B(?=(\d{3})+$)/g, '.');
+const hasSign = (text) => /[-+*/]/.test(plainSigns(text));
+
+const calculatorKeys = ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '000', '⌫', '='];
+const keyNames = { C: 'Clear', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus', '⌫': 'Delete the last one', '=': 'Use the result' };
+
+// A small calculator, because the number keyboard of a phone may have no + or =.
+const addCalculator = (input) => {
+  const button = make('button', 'round');
+  button.append(makeIcon('M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'));
+  button.setAttribute('aria-label', 'Calculator');
+  button.title = 'Calculator';
+  input.after(button);
+
+  const popup = make('div', 'calculator');
+  popup.setAttribute('popover', '');
+  popup.setAttribute('role', 'group');
+  popup.setAttribute('aria-label', 'Calculator');
+  const typed = document.createElement('output');
+  const answer = make('p', '');
+  const keys = make('div', 'calculator-keys');
+  popup.append(typed, answer, keys);
+  input.closest('label').after(popup);
+
+  let text = '';
+  const show = (note = '') => {
+    typed.textContent = text.replace(/\d[\d.]*/g, (number) => withDots(number.replaceAll('.', ''))) || '0';
+    const result = hasSign(text) ? calculate(plainSigns(text)) : null;
+    answer.textContent = note || (result ? `= Rp ${withDots(result)}` : '');
+  };
+  const press = (key) => {
+    if (key === '=') {
+      const result = calculate(plainSigns(text));
+      if (!result) {
+        show("That isn't an amount above zero");
+        return;
+      }
+      input.value = withDots(result);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      popup.hidePopover();
+      button.focus();
+      return;
+    }
+    if (key === 'C') text = '';
+    else if (key === '⌫') text = text.slice(0, -1);
+    else if (text.length < 100) text += key;
+    show();
+  };
+
+  calculatorKeys.forEach((key) => {
+    const isNumber = /\d/.test(key);
+    const keyButton = make('button', key === '=' ? 'is-result' : isNumber ? '' : 'is-sign', key);
+    if (keyNames[key]) keyButton.setAttribute('aria-label', keyNames[key]);
+    keyButton.addEventListener('click', () => press(key));
+    keys.append(keyButton);
+  });
+  popup.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = { '*': '×', x: '×', '/': '÷', '-': '−', Backspace: '⌫', Enter: '=' }[event.key] ?? event.key;
+    if (!calculatorKeys.includes(key)) return;
+    event.preventDefault();
+    press(key);
+  });
+  button.popoverTargetElement = popup;
+  popup.addEventListener('beforetoggle', (event) => {
+    if (event.newState !== 'open') return;
+    // carry on from the amount in the field, unless it has something the keys can't type
+    text = /^[\d.]*$/.test(input.value) ? input.value.replaceAll('.', '') : '';
+    show();
+  });
+  popup.addEventListener('toggle', (event) => {
+    if (event.newState !== 'open') return;
+    place(popup, button);
+    keys.lastChild.focus();
+  });
+};
+
+// Saving is only possible once something differs from what was there.
+const firstValues = new WeakMap();
+const valuesOf = (form) => new URLSearchParams(new FormData(form)).toString();
+const checkChanges = (form) => {
+  if (firstValues.has(form)) form.querySelector('footer .button').disabled = valuesOf(form) === firstValues.get(form);
+};
+
 const improveForm = (sheet) => {
   const select = sheet.querySelector('select[name="category"]');
   if (select) pickCategory(select);
   const input = sheet.querySelector('input[type="date"]');
   if (input && 'popover' in input) pickDate(input);
+  const amount = sheet.querySelector('input[name="amount"]');
+  if (amount && 'popover' in amount) addCalculator(amount);
+  const form = sheet.querySelector('form[data-edits]');
+  if (form) {
+    firstValues.set(form, valuesOf(form));
+    checkChanges(form);
+  }
 };
 
 // Windows can be dragged by the bar at their top, to see what is behind them. On a phone they stay at the bottom.
@@ -285,7 +426,7 @@ const makeDraggable = (popup, bar) => {
   bar.prepend(grip);
 
   bar.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !isWide() || event.target.closest('a, button')) return;
+    if (event.button !== 0 || !isWide() || event.target.closest('a, button, .menu')) return;
     event.preventDefault();
     const from = popup.getBoundingClientRect();
     const offset = { x: event.clientX - from.left, y: event.clientY - from.top };
@@ -329,16 +470,18 @@ const showSheet = (page) => {
     document.body.append(dialog);
     keepOnScreen(dialog);
   }
+  const wasOpen = dialog.open;
   dialog.replaceChildren(sheet);
   makeDraggable(dialog, sheet.querySelector('header'));
   improveForm(sheet);
-  if (!dialog.open) {
+  if (!wasOpen) {
     delete dialog.dataset.changed;
     resetPlace(dialog);
     document.getElementById('side')?.hidePopover?.();
     dialog.showModal();
   }
   const field = dialog.querySelector('[autofocus]');
+  if (wasOpen && !field) sheet.querySelector('.closes-sheet').focus(); // what had the focus is gone
   field?.focus();
   field?.select(); // a wrong amount is replaced by typing
   return true;
@@ -471,11 +614,10 @@ document.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (form.hasAttribute('aria-busy')) return; // a double tap must not save twice
 
-  const button = event.submitter ?? form.querySelector('button');
   form.setAttribute('aria-busy', 'true');
   let isLeaving = false;
   try {
-    isLeaving = await send(button.hasAttribute('formaction') ? button.formAction : form.action, new URLSearchParams(new FormData(form)));
+    isLeaving = await send(form.action, new URLSearchParams(new FormData(form)));
   } catch {
     showNotice(offlineText);
   }
@@ -510,12 +652,42 @@ const setUpQuick = () => {
   });
 };
 
-// Shows an amount with dots while it is typed: 45000 becomes 45.000. Anything else, like 45rb, is left alone.
+const isAmount = (input) => input.matches('.sheet input[name="amount"]');
+
+const calculationError = "That calculation isn't an amount above zero.";
+
+// Leaves what the server said about another field.
+const showCalculationError = (form, isWrong) => {
+  const error = form.querySelector('.field-error');
+  if (isWrong) error.textContent = calculationError;
+  else if (error.textContent === calculationError) error.textContent = '';
+};
+
+// Puts the result in the amount field, or says that there is none.
+const calculateField = (input) => {
+  const [text] = input.value.split('=');
+  const result = calculate(plainSigns(text));
+  input.value = result ? withDots(result) : text;
+  showCalculationError(input.form, !result);
+};
+
+// An amount can be a calculation, worked out by typing =. Otherwise it gets dots while it is typed: 45000 becomes 45.000. Anything else, like 45rb, is left alone.
 document.addEventListener('input', (event) => {
   const input = event.target;
-  if (!input.matches('.sheet input[name="amount"]') || input.selectionStart !== input.value.length) return;
-  if (!/^\d[\d.]*$/.test(input.value)) return;
-  input.value = input.value.replaceAll('.', '').replace(/\B(?=(\d{3})+$)/g, '.');
+  if (isAmount(input)) {
+    showCalculationError(input.form, false);
+    if (input.value.includes('=')) calculateField(input);
+    else if (input.selectionStart === input.value.length && /^\d[\d.]*$/.test(input.value)) input.value = withDots(input.value.replaceAll('.', ''));
+  }
+  if (input.form) checkChanges(input.form);
+});
+
+// Leaving the field or pressing Enter works it out too, so a forgotten = doesn't matter.
+document.addEventListener('change', (event) => {
+  const input = event.target;
+  if (!isAmount(input) || !hasSign(input.value)) return;
+  calculateField(input);
+  checkChanges(input.form);
 });
 
 // Dragging an entry to another day. Without a mouse, the form does the same.

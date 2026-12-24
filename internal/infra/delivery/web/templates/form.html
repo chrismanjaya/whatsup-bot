@@ -3,11 +3,18 @@
       <a class="round closes-sheet" href="{{.CloseURL}}" aria-label="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</a>
     </header>{{end}}
 
-{{define "amount-field"}}<label class="amount-field"><span class="hidden-label">Amount in rupiah</span><span aria-hidden="true">Rp</span><input name="amount" value="{{.Amount}}" inputmode="decimal" maxlength="30" placeholder="0" autocomplete="off" required{{if eq .ErrorField "amount"}} aria-invalid="true" aria-describedby="form-error"{{end}}{{if or .IsNew (eq .ErrorField "amount")}} autofocus{{end}}></label>{{end}}
+{{define "details-head"}}<header class="tools">
+      {{if .EditURL}}<a class="round opens-sheet" href="{{.EditURL}}" aria-label="Edit" title="Edit">{{template "icon" "M5 19l1-4L16 5l3 3L9 18z"}}</a>{{end}}
+      {{if .DeleteAction}}<form method="post" action="{{.DeleteAction}}"><button class="round" type="submit" aria-label="Delete" title="Delete">{{template "icon" "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"}}</button></form>{{end}}
+      {{if .CopyURL}}<details class="menu"><summary class="round" aria-label="Options" title="Options">{{template "icon" "M12 5h.01M12 12h.01M12 19h.01"}}</summary><div class="menu-panel"><a class="menu-item opens-sheet" href="{{.CopyURL}}">Duplicate</a></div></details>{{end}}
+      <a class="round closes-sheet" href="{{.CloseURL}}" aria-label="Close" title="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</a>
+    </header>
+    <h1 id="sheet-title">{{.Title}}</h1>{{end}}
+
+{{define "amount-field"}}<label class="amount-field"><span class="hidden-label">Amount in rupiah</span><span aria-hidden="true">Rp</span><input name="amount" value="{{.Amount}}" inputmode="decimal" maxlength="100" placeholder="0" autocomplete="off" required{{if eq .ErrorField "amount"}} aria-invalid="true" aria-describedby="form-error"{{end}}{{if or .IsNew (eq .ErrorField "amount")}} autofocus{{end}}></label>{{end}}
 
 {{define "date-field"}}<label class="line">{{template "icon" "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"}}<span class="hidden-label">Date</span><input name="date" type="date" value="{{.Date}}"{{if .MinDate}} min="{{.MinDate}}"{{end}} max="{{.MaxDate}}" required{{if eq .ErrorField "date"}} aria-invalid="true" aria-describedby="form-error"{{end}}></label>{{end}}
 
 {{define "form-actions"}}<footer>
         <button class="button" type="submit">{{.SubmitText}}</button>
-        {{if .DeleteAction}}<button class="text-action danger" type="submit" formaction="{{.DeleteAction}}" formnovalidate>Delete</button>{{end}}
       </footer>{{end}}

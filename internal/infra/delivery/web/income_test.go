@@ -37,7 +37,7 @@ func TestIncomeInPersonal(t *testing.T) {
 		`<strong>Rp25.000</strong> spent, 1 expense, <b class="income">Rp10.000.000</b> received`, `id="expense-3"`)
 
 	// the form shows the type, and changes it
-	expect(t, "form", 200, 200, a.open(page+"/3"), `value="CR" checked`, "Edit transaction")
+	expect(t, "form", 200, 200, a.open(page+"/3/edit"), `value="CR" checked`, "Edit transaction")
 	form := formFor("10.000.000", "gaji", "salary", "2026-12-20")
 	form.Set("type", "DB")
 	a.post(page+"/3", form)
@@ -131,7 +131,7 @@ func TestCalendarMarksIncomeAndExpense(t *testing.T) {
 	a := s.signIn(alice, 0)
 
 	expect(t, "personal", 200, 200, a.open(s.url+"/personal/calendar"),
-		`aria-label="Income">+</span><span>gaji`, `aria-label="Expense">−</span><span>kopi`,
+		`aria-label="Income"></span><span>gaji`, `aria-label="Expense"></span><span>kopi`,
 		`<i class="flow-income">`, `<i class="flow-expense">`)
 
 	// a group shows who paid instead

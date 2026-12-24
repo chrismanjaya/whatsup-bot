@@ -5,12 +5,14 @@
   <section class="sheet" aria-labelledby="sheet-title">
     {{with .Entry}}
     {{template "details-head" $}}
+    <div class="title"><i class="tone-{{.Look.Tone}}"></i><h1 id="sheet-title">{{$.Title}}</h1></div>
     <p class="sheet-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</p>
-    <dl class="sums">
-      {{if $.HasType}}<div><dt>Type</dt><dd>{{if .IsIncome}}Income{{else}}Expense{{end}}</dd></div>{{else}}<div><dt>Paid by</dt><dd>{{.Payer.Name}}</dd></div>{{end}}
-      <div><dt>Category</dt><dd>{{.Look.Label}}</dd></div>
-      <div><dt>Date</dt><dd>{{$.DayText}}</dd></div>
-      {{if not $.HasType}}<div><dt>Group</dt><dd>{{$.Name}}</dd></div>{{end}}
+    <dl class="facts">
+      {{template "date-fact" $.DayText}}
+      <div><dt>{{template "icon" .Look.Icon}}<span class="hidden-label">Category</span></dt><dd>{{.Look.Label}}</dd></div>
+      {{if $.HasType}}<div><dt>{{template "icon" "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"}}<span class="hidden-label">Type</span></dt><dd>{{if .IsIncome}}Income{{else}}Expense{{end}}</dd></div>
+      {{else}}<div><dt>{{template "icon" "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0"}}<span class="hidden-label">Paid by</span></dt><dd>{{.Payer.Name}}</dd></div>
+      {{template "group-fact" $.Name}}{{end}}
     </dl>
     {{if not $.IsOwner}}<p class="note">Only {{.Payer.Name}} can change this expense.</p>{{end}}
     {{else}}

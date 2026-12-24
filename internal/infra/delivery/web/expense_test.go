@@ -121,16 +121,13 @@ func TestOnlyTheOwnerChangesAnExpense(t *testing.T) {
 	}
 
 	// nor can someone add to a group they are not in, or from another website
-	for _, path := range []string{"/expenses", "/expenses/quick"} {
-		form := formFor("1000", "hacked", "food", "2026-12-01")
-		form.Set("text", "hacked 10rb")
-		status, _, _ := c.post(s.url+inTrip+path, form)
-		expect(t, "add outside", status, http.StatusNotFound, "")
-		status, _, _ = visitor.post(s.url+inPersonal+path, form)
-		expect(t, "add signed out", status, http.StatusUnauthorized, "")
-		status, _, _ = a.post(s.url+inTrip+path, form, "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site")
-		expect(t, "add from another website", status, http.StatusForbidden, "")
-	}
+	form := formFor("1000", "hacked", "food", "2026-12-01")
+	status, _, _ := c.post(s.url+inTrip+"/expenses", form)
+	expect(t, "add outside", status, http.StatusNotFound, "")
+	status, _, _ = visitor.post(s.url+inPersonal+"/expenses", form)
+	expect(t, "add signed out", status, http.StatusUnauthorized, "")
+	status, _, _ = a.post(s.url+inTrip+"/expenses", form, "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site")
+	expect(t, "add from another website", status, http.StatusForbidden, "")
 
 	if after := s.dump(); after != before {
 		t.Fatalf("something changed:\n%s\n\nwas:\n%s", after, before)
@@ -209,37 +206,40 @@ func TestAddEditMoveDeleteUndo(t *testing.T) {
 	expect(t, "script", status, http.StatusNoContent, body)
 }
 
-func TestQuickAdd(t *testing.T) {
+func TestAddPicksTheCategory(t *testing.T) {
 	s := newSite(t)
 	a := s.signIn(alice, 0)
 
-	// the category is the one last used for the same words
+	// left on automatic, the category is the one last used for the same words
 	s.spend(alice, 0, "2026-12-01", "Kopi", 20000, domain.CategoryHobby)
-	status, path, body := a.post(s.url+"/personal/expenses/quick?view=calendar", url.Values{"text": {"kopi 25rb"}, "date": {"2026-12-20"}})
-	expect(t, "quick add", status, http.StatusOK, body, "Added kopi as Hobby", "Rp25.000")
+	status, path, body := a.post(s.url+"/personal/expenses?view=calendar", formFor("25rb", "kopi", "", "2026-12-20"))
+	expect(t, "add", status, http.StatusOK, body, "Added kopi as Hobby", "Rp25.000")
 	if path != "/personal/calendar" {
 		t.Fatalf("landed on %s", path)
 	}
 
 	// just after midnight in Jakarta it is still the day before in UTC: the expense is on Jakarta's day
-	a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"nasi goreng 30k"}, "date": {"2026-12-22"}})
+	a.post(s.url+"/groups/1/expenses", formFor("30k", "nasi goreng", "", "2026-12-22"))
 	want := "1|1|-|Kopi|20000|hobby|2026-12-01\n2|1|-|kopi|25000|hobby|2026-12-20\n3|1|1|nasi goreng|30000|other|2026-12-22"
 	if got := s.dump(); got != want {
 		t.Fatalf("saved:\n%s\nwant:\n%s", got, want)
 	}
+}
 
-	// "More options" opens the full form with what was typed, and saves nothing
-	status, _, body = a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"sate 40rb"}, "date": {"2026-12-20"}, "more": {"1"}})
-	expect(t, "more options", status, http.StatusOK, body, `value="40.000"`, `value="sate"`, `value="2026-12-20"`)
-	if got := s.dump(); got != want {
-		t.Fatalf("more options saved something:\n%s", got)
+// Adding is only done in the full form.
+func TestNoOneLineField(t *testing.T) {
+	s := newSite(t)
+	a := s.signIn(alice, 0)
+	before := s.dump()
+	for _, space := range []string{"/groups/1", "/personal"} {
+		body := a.open(s.url + space + "/calendar")
+		expect(t, "calendar", http.StatusOK, http.StatusOK, body, space+"/expenses/new?")
+		expectNone(t, "calendar", body, `name="text"`, "/quick")
+		a.post(s.url+space+"/expenses/quick", url.Values{"text": {"kopi 25rb"}, "date": {"2026-12-20"}})
 	}
-
-	// what is missing is asked for in the form, with the rest filled in
-	status, _, body = a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"martabak"}, "date": {"2026-12-20"}})
-	expect(t, "no amount", status, http.StatusUnprocessableEntity, body, "Enter an amount", `value="martabak"`, `value="2026-12-20"`)
-	status, _, body = a.post(s.url+"/groups/1/expenses/quick", url.Values{"text": {"50rb"}, "date": {"2026-12-20"}})
-	expect(t, "no description", status, http.StatusUnprocessableEntity, body, "Say what it was for", `value="50.000"`)
+	if after := s.dump(); after != before {
+		t.Fatalf("saved:\n%s", after)
+	}
 }
 
 func TestExpenseFormErrors(t *testing.T) {

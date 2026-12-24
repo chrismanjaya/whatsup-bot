@@ -37,12 +37,6 @@ const selectDay = (day) => {
   });
   const input = document.querySelector('.search input[name="date"]');
   if (input) input.value = day;
-
-  const quick = document.querySelector('.quick');
-  if (quick) {
-    quick.elements.date.value = day;
-    quick.hidden = section.hasAttribute('data-future');
-  }
   return true;
 };
 
@@ -450,7 +444,46 @@ const checkPlace = (popup) => {
 };
 
 const keepOnScreen = (popup) => new ResizeObserver(() => checkPlace(popup)).observe(popup);
-addEventListener('resize', () => document.querySelectorAll('dialog, .quick-pop').forEach(checkPlace));
+addEventListener('resize', () => document.querySelectorAll('dialog').forEach(checkPlace));
+
+// While something is added, the calendar shows where it will land, with what is typed so far.
+const removePlaceholder = () => document.querySelector('.chip.is-new')?.remove();
+
+const putPlaceholder = (day, text = '', tone = 'tone-auto') => {
+  const cell = document.querySelector(`.cell[data-day="${day}"]`);
+  let chip = document.querySelector('.chip.is-new');
+  if (!cell) { // a day of another month
+    chip?.remove();
+    return null;
+  }
+  if (!chip) {
+    chip = make('span', '');
+    chip.append(make('span', ''));
+  }
+  chip.className = `chip is-new ${tone}`;
+  chip.firstChild.textContent = text.trim() || '(No title)';
+  const number = cell.querySelector('.number');
+  if (number.nextSibling !== chip) number.after(chip);
+  return chip;
+};
+
+const showPlaceholder = (sheet) => {
+  const { description, date, category } = sheet.querySelector('form:not([data-edits])')?.elements ?? {};
+  if (!description || !date) {
+    removePlaceholder();
+    return null;
+  }
+  return putPlaceholder(date.value, description.value, `tone-${category.selectedOptions[0].dataset.tone}`);
+};
+
+// Opens next to the day, on the side with room, so the day stays in view.
+const placeBeside = (popup, cell) => {
+  const gap = 8;
+  const day = cell.getBoundingClientRect();
+  const right = day.right + gap;
+  const left = right + popup.offsetWidth <= innerWidth ? right : day.left - popup.offsetWidth - gap;
+  moveTo(popup, left, Math.min(day.top, innerHeight - popup.offsetHeight - gap));
+};
 
 // The expense form is a page of its own. Here it opens in a dialog on top of the current page instead.
 
@@ -463,6 +496,7 @@ const showSheet = (page) => {
     dialog = document.createElement('dialog');
     dialog.setAttribute('aria-labelledby', 'sheet-title');
     dialog.addEventListener('input', () => { dialog.dataset.changed = '1'; });
+    dialog.addEventListener('close', removePlaceholder);
     // a click beside the form closes it, unless something was typed
     dialog.addEventListener('mousedown', (event) => {
       if (event.target === dialog && !dialog.dataset.changed) dialog.close();
@@ -474,11 +508,14 @@ const showSheet = (page) => {
   dialog.replaceChildren(sheet);
   makeDraggable(dialog, sheet.querySelector('header'));
   improveForm(sheet);
+  const placeholder = showPlaceholder(sheet);
+  dialog.classList.toggle('is-beside', Boolean(placeholder));
   if (!wasOpen) {
     delete dialog.dataset.changed;
     resetPlace(dialog);
     document.getElementById('side')?.hidePopover?.();
     dialog.showModal();
+    if (placeholder && isWide()) placeBeside(dialog, placeholder.closest('.cell'));
   }
   const field = dialog.querySelector('[autofocus]');
   if (wasOpen && !field) sheet.querySelector('.closes-sheet').focus(); // what had the focus is gone
@@ -505,7 +542,7 @@ const showNotice = (text) => {
 // Going to another page swaps the content in place, so the screen never goes blank. The server still makes every page.
 // Whatever can't be swapped, like the sign-in page, is opened the normal way.
 
-const loadingDelay = 200; // a quick answer needs no loading bar
+const loadingDelay = 200; // a fast answer needs no loading bar
 let visiting = null;
 
 const saveScroll = () => history.replaceState({ ...history.state, scroll: scrollY }, '');
@@ -515,7 +552,7 @@ const controlKey = (element) => [element.tagName, element.classList[0], element.
 
 const swapPage = (page) => {
   const focused = document.activeElement;
-  const focusKey = focused?.matches('a, button, summary, input') && !focused.closest('dialog, .quick-pop') ? controlKey(focused) : null;
+  const focusKey = focused?.matches('a, button, summary, input') && !focused.closest('dialog') ? controlKey(focused) : null;
   const sideScroll = document.getElementById('side')?.scrollTop ?? 0;
 
   document.title = page.title;
@@ -524,7 +561,11 @@ const swapPage = (page) => {
 
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
-  if (focusKey) [...document.querySelectorAll('a, button, summary, input')].find((control) => controlKey(control) === focusKey)?.focus({ preventScroll: true });
+  const control = focusKey && [...document.querySelectorAll('a, button, summary, input')].find((other) => controlKey(other) === focusKey);
+  if (control) {
+    control.focus({ preventScroll: true });
+    if (control.type === 'search') control.setSelectionRange(control.value.length, control.value.length); // Backspace carries on from the end
+  }
   announcer.textContent = '';
   setTimeout(() => { announcer.textContent = document.title; }, 100);
 };
@@ -601,16 +642,41 @@ const send = async (url, body) => {
   return false;
 };
 
+// On a phone the filter is a pop-up, which stays open while it is being changed.
+const visitInFilter = async (url) => {
+  const isOpen = document.getElementById('side').matches(':popover-open');
+  await visit(url);
+  const side = document.getElementById('side');
+  if (isOpen && side && !side.matches(':popover-open')) side.showPopover();
+};
+
+const searchURL = (form) => {
+  const values = new URLSearchParams(new FormData(form));
+  if (!values.get('q').trim()) values.delete('q');
+  return `${form.action}?${values}`;
+};
+
+// Emptying the search field shows everything again, without pressing Enter.
+document.addEventListener('input', async (event) => {
+  const input = event.target;
+  if (!input.matches('.search input[type="search"]') || input.value || !new URLSearchParams(location.search).get('q')) return;
+  await visitInFilter(searchURL(input.form));
+  const next = document.querySelector('.search input[type="search"]');
+  if (!next || next === input) return;
+  next.value = input.value; // typed while the page was on its way
+  next.focus({ preventScroll: true });
+});
+
 const offlineText = "Couldn't save. Check your connection and try again.";
 
 document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (form.matches('.search')) {
     event.preventDefault();
-    visit(`${form.action}?${new URLSearchParams(new FormData(form))}`);
+    visit(searchURL(form));
     return;
   }
-  if (!form.matches('.sheet form, .quick, .quick-pop, .toast form')) return;
+  if (!form.matches('.sheet form, .toast form')) return;
   event.preventDefault();
   if (form.hasAttribute('aria-busy')) return; // a double tap must not save twice
 
@@ -624,32 +690,17 @@ document.addEventListener('submit', async (event) => {
   if (!isLeaving) form.removeAttribute('aria-busy');
 });
 
-// Clicking a day in the calendar asks what was bought. On a phone the field under the calendar does that.
-const openQuick = (cell) => {
-  const quickPop = document.querySelector('.quick-pop');
-  const { lastDay } = cell.parentElement.dataset;
+// Clicking a day in the calendar opens the form for that day. On a phone it only selects the day, to show its list; the + button adds to it.
+const addOn = (cell) => {
   const { day } = cell.dataset;
-  if (!quickPop?.showPopover || day > lastDay || !isWide()) return false;
+  const add = document.querySelector('.create');
+  if (!add || day > cell.parentElement.dataset.lastDay || !isWide()) return false;
 
-  quickPop.elements.date.value = day;
-  quickPop.elements.text.value = '';
-  quickPop.querySelector('strong').textContent = longDay(day, lastDay);
-  if (!quickPop.matches(':popover-open')) quickPop.showPopover();
-  place(quickPop, cell.querySelector('.number'));
-  quickPop.elements.text.focus();
+  const url = new URL(add.href);
+  url.searchParams.set('date', day);
+  putPlaceholder(day); // at once, while the form is on its way
+  openSheet(url.href).catch(() => { location.href = url.href; });
   return true;
-};
-
-const setUpQuick = () => {
-  const quickPop = document.querySelector('.quick-pop');
-  if (!quickPop?.showPopover) return;
-  makeDraggable(quickPop, quickPop.querySelector('header'));
-  keepOnScreen(quickPop);
-  quickPop.querySelector('.text-action').addEventListener('click', () => {
-    const body = new URLSearchParams(new FormData(quickPop));
-    body.set('more', '1');
-    send(quickPop.action, body).catch(() => showNotice(offlineText));
-  });
 };
 
 const isAmount = (input) => input.matches('.sheet input[name="amount"]');
@@ -670,6 +721,12 @@ const calculateField = (input) => {
   input.value = result ? withDots(result) : text;
   showCalculationError(input.form, !result);
 };
+
+// The placeholder follows the form. The pickers send these events too.
+['input', 'change'].forEach((type) => document.addEventListener(type, (event) => {
+  const sheet = event.target.closest('dialog .sheet');
+  if (sheet) showPlaceholder(sheet);
+}));
 
 // An amount can be a calculation, worked out by typing =. Otherwise it gets dots while it is typed: 45000 becomes 45.000. Anything else, like 45rb, is left alone.
 document.addEventListener('input', (event) => {
@@ -758,7 +815,7 @@ document.addEventListener('click', (event) => {
   } else if (link.dataset.day) {
     const isSelected = selectDay(link.dataset.day);
     if (isSelected) history.replaceState(history.state, '', link.href);
-    const isAsking = link.classList.contains('cell') && openQuick(link);
+    const isAsking = link.classList.contains('cell') && addOn(link);
     event.preventDefault();
     if (!isSelected && !isAsking) visit(link.href);
   } else if (link.classList.contains('older')) {
@@ -767,12 +824,8 @@ document.addEventListener('click', (event) => {
     addOlder(link).catch(() => { location.href = link.href; });
   } else if (document.querySelector('.shell') && link.origin === location.origin) {
     event.preventDefault();
-    // on a phone the filter is a pop-up, which stays open while several boxes are changed
-    const isFiltering = link.matches('.check, .only') && document.getElementById('side').matches(':popover-open');
-    visit(link.href).then(() => {
-      const side = document.getElementById('side');
-      if (isFiltering && side && !side.matches(':popover-open')) side.showPopover();
-    });
+    if (link.matches('.check, .only')) visitInFilter(link.href);
+    else visit(link.href);
   }
 });
 
@@ -795,7 +848,6 @@ const setUpToast = () => {
 const setUpPage = () => {
   // without a dialog the form is the page itself
   document.querySelectorAll('main > .sheet').forEach(improveForm);
-  setUpQuick();
   setUpToast();
 };
 

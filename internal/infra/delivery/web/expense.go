@@ -24,8 +24,6 @@ const (
 	fieldCategory    = "category"
 	fieldType        = "type"
 	fieldDate        = "date"
-	fieldText        = "text"
-	fieldMore        = "more" // open the full form instead of saving
 
 	paramCopy = "copy" // the expense that a new one starts from
 
@@ -102,7 +100,6 @@ func (h *Handler) handleExpenses(mux *http.ServeMux) {
 	}{
 		{http.MethodGet, "/new", h.newExpense},
 		{http.MethodPost, "", h.addExpense},
-		{http.MethodPost, "/quick", h.quickAddExpense},
 		{http.MethodGet, "/{entry}", h.showExpense},
 		{http.MethodGet, "/{entry}/edit", h.editExpense},
 		{http.MethodPost, "/{entry}", h.updateExpense},
@@ -175,33 +172,10 @@ func (h *Handler) newExpense(w http.ResponseWriter, r *entryRequest) {
 }
 
 func (h *Handler) addExpense(w http.ResponseWriter, r *entryRequest) {
-	h.saveNew(w, r, readForm(r.Request))
-}
-
-// quickAddExpense reads one line, such as "kopi 25rb". What it can't read is asked for in the full form.
-func (h *Handler) quickAddExpense(w http.ResponseWriter, r *entryRequest) {
-	line := prediction.ParseExpenseLine(r.PostFormValue(fieldText), parseDay(r.PostFormValue(fieldDate)), h.now())
-	form := expenseForm{Description: line.Description, Date: line.Date}
-	if line.IsIncome && r.group == nil {
-		form.Type = domain.Income
-	}
-	if line.Amount > 0 {
-		form.Amount = groupDigits(line.Amount)
-	}
-	if r.PostFormValue(fieldMore) != "" {
-		data := h.newExpenseForm(r)
-		data.fill(form)
-		render(w, http.StatusOK, pageExpense, data)
-		return
-	}
-	h.saveNew(w, r, form)
-}
-
-func (h *Handler) saveNew(w http.ResponseWriter, r *entryRequest, form expenseForm) {
+	form := readForm(r.Request)
 	added, err := h.webService.AddExpense(r.Context(), r.user, r.group, form.input(), h.now())
 	if err != nil {
-		data := h.newExpenseForm(r)
-		renderExpenseForm(w, data, form, err)
+		renderExpenseForm(w, h.newExpenseForm(r), form, err)
 		return
 	}
 

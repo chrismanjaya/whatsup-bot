@@ -9,12 +9,14 @@ import (
 	"time"
 )
 
-// oldSchemaQuery is the schema as of December 2026, before the web tables.
+// oldSchemaQuery is the schema as of December 2026, before settle up, plus the first web_sessions.
 const oldSchemaQuery = `
 	CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT, register_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, persona TEXT NOT NULL DEFAULT 'frankie');
 	CREATE TABLE groups (id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+	CREATE TABLE web_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at DATETIME NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (user_id) REFERENCES users(id));
 	CREATE TABLE group_members (group_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (group_id, user_id), FOREIGN KEY (group_id) REFERENCES groups(id), FOREIGN KEY (user_id) REFERENCES users(id));
 	INSERT INTO users (id, jid, name) VALUES (1, 'alice@lid', 'alice');
+	INSERT INTO web_sessions (user_id, token_hash, expires_at) VALUES (1, 'old', '2099-01-01 00:00:00+00:00');
 	INSERT INTO groups (id, jid, name) VALUES (10, 'g1@g.us', 'g1@g.us');
 	INSERT INTO group_members (group_id, user_id) VALUES (10, 1);
 `
@@ -50,8 +52,12 @@ func TestUpgradeOldDatabase(t *testing.T) {
 		if got := countRows(t, db, `SELECT COUNT(*) FROM group_members WHERE split_from IS NULL`); got != 1 {
 			t.Fatalf("kept %d old members, want 1", got)
 		}
-		if got := countRows(t, db, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('settlements', 'events', 'login_tokens', 'web_sessions')`); got != 4 {
-			t.Fatalf("created %d new tables, want 4", got)
+		if got := countRows(t, db, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('settlements', 'events', 'login_tokens', 'web_sessions', 'login_notices')`); got != 5 {
+			t.Fatalf("created %d new tables, want 5", got)
+		}
+
+		if got := countRows(t, db, `SELECT COUNT(*) FROM web_sessions WHERE device = 'Unknown device' AND last_used_at IS NULL`); got != 1 {
+			t.Fatalf("kept %d old sessions, want 1", got)
 		}
 
 		// the previous version can still write after a rollback

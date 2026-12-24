@@ -35,6 +35,17 @@ func RenderWebLogin(result *websessionuc.IssueLoginResult, user *domain.User) []
 	return []Reply{{Text: sent, Private: link, PrivateFailed: failed}}
 }
 
+// RenderWebNewLogin tells the user about a sign-in to the website.
+func RenderWebNewLogin(notice *domain.LoginNotice) (string, error) {
+	text, err := util.Render(templateNameWebNewLogin, TemplateDataWebNewLogin{
+		Device:       notice.Device,
+		Time:         notice.SignedInAt.In(util.Jakarta).Format("Mon, 2 Jan 2006, 15:04") + " WIB",
+		EndedDevices: notice.EndedDevices,
+		Limit:        websessionuc.SessionLimit,
+	})
+	return strings.TrimSpace(text), err
+}
+
 func RenderWebLogout() []Reply {
 	return []Reply{{Text: webLoggedOut}}
 }

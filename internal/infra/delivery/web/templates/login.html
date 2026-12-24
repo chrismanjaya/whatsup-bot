@@ -4,7 +4,7 @@
   <div class="card">
     {{template "logo"}}
     <h1>Hi, {{.UserName}}</h1>
-    <p>Sign in on this device? You stay signed in for 30 days.</p>
+    <p>Sign in on this device? You stay signed in for 30 days, on up to {{.Limit}} devices. One more signs out the oldest.</p>
     <form method="post" action="/login">
       <input type="hidden" name="token" value="{{.Token}}">
       {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}

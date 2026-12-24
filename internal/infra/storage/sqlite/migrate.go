@@ -20,6 +20,8 @@ var columnMigrations = []columnMigration{
 	{table: "users", column: "persona", definition: "TEXT NOT NULL DEFAULT 'frankie'"},
 	{table: "groups", column: "balance_since", definition: "TEXT"},
 	{table: "group_members", column: "split_from", definition: "TEXT"},
+	{table: "web_sessions", column: "device", definition: "TEXT NOT NULL DEFAULT 'Unknown device'"},
+	{table: "web_sessions", column: "last_used_at", definition: "DATETIME"},
 }
 
 // migrate adds every missing column in columnMigrations. It is safe to run on every start, and by both the bot and the mcp server.

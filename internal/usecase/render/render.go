@@ -56,9 +56,10 @@ const (
 
 	templateNameGimmick = "gimmick.tmpl"
 
-	templateNameMCPToken = "mcp_token.tmpl"
-	templateNameWebLogin = "web_login.tmpl"
-	templateNameWebGroup = "web_group.tmpl"
+	templateNameMCPToken    = "mcp_token.tmpl"
+	templateNameWebLogin    = "web_login.tmpl"
+	templateNameWebGroup    = "web_group.tmpl"
+	templateNameWebNewLogin = "web_new_login.tmpl"
 
 	templateNameHelp        = "help.tmpl"
 	templateNamePersonaMenu = "persona_menu.tmpl"
@@ -167,6 +168,14 @@ type (
 	// Web sign-in link template data
 	TemplateDataWebLogin struct {
 		LoginURL string
+	}
+
+	// New website sign-in template data
+	TemplateDataWebNewLogin struct {
+		Device       string
+		Time         string
+		EndedDevices string
+		Limit        int
 	}
 
 	// Web group address template data

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	loginnoticerepo "whatsupbot/internal/infra/storage/sqlite/loginnotice"
 	logintokenrepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
 	userrepo "whatsupbot/internal/infra/storage/sqlite/user"
 	websessionrepo "whatsupbot/internal/infra/storage/sqlite/websession"
@@ -12,7 +13,7 @@ import (
 )
 
 func (c *chat) openWebsite(webURL string) {
-	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(c.db), websessionrepo.NewRepo(c.db), userrepo.NewRepo(c.db), webURL)
+	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(c.db), websessionrepo.NewRepo(c.db), loginnoticerepo.NewRepo(c.db), userrepo.NewRepo(c.db), webURL)
 	c.bot.issueWebLogin, c.bot.logoutAllWeb = sessions.IssueLoginUsecase(), sessions.LogoutAllUsecase()
 }
 

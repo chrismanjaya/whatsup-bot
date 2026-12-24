@@ -7,11 +7,16 @@ type Module struct {
 	authenticate *Authenticate
 	logout       *Logout
 	logoutAll    *LogoutAll
+
+	listDevices    *ListDevices
+	logoutDevice   *LogoutDevice
+	announceLogins *AnnounceLogins
 }
 
 func NewModule(
 	loginTokenRepo LoginTokenRepository,
 	webSessionRepo WebSessionRepository,
+	loginNoticeRepo LoginNoticeRepository,
 	userRepo UserRepository,
 	webURL string,
 ) *Module {
@@ -24,6 +29,10 @@ func NewModule(
 		authenticate: NewAuthenticate(webSessionRepo, userRepo),
 		logout:       NewLogout(webSessionRepo),
 		logoutAll:    NewLogoutAll(loginTokenRepo, webSessionRepo),
+
+		listDevices:    NewListDevices(webSessionRepo),
+		logoutDevice:   NewLogoutDevice(webSessionRepo),
+		announceLogins: NewAnnounceLogins(loginNoticeRepo, userRepo),
 	}
 }
 
@@ -49,4 +58,16 @@ func (m *Module) LogoutUsecase() *Logout {
 
 func (m *Module) LogoutAllUsecase() *LogoutAll {
 	return m.logoutAll
+}
+
+func (m *Module) ListDevicesUsecase() *ListDevices {
+	return m.listDevices
+}
+
+func (m *Module) LogoutDeviceUsecase() *LogoutDevice {
+	return m.logoutDevice
+}
+
+func (m *Module) AnnounceLoginsUsecase() *AnnounceLogins {
+	return m.announceLogins
 }

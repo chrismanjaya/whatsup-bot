@@ -14,6 +14,7 @@ import (
 
 	eventRepo "whatsupbot/internal/infra/storage/sqlite/event"
 	groupRepo "whatsupbot/internal/infra/storage/sqlite/group"
+	loginNoticeRepo "whatsupbot/internal/infra/storage/sqlite/loginnotice"
 	loginTokenRepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
 	settlementRepo "whatsupbot/internal/infra/storage/sqlite/settlement"
 	transactionRepo "whatsupbot/internal/infra/storage/sqlite/transaction"
@@ -62,6 +63,7 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 	eventRepo := eventRepo.NewRepo(sqliteClient.Client())
 	settlementRepo := settlementRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWeb)
 	transactionRepo := transactionRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWeb)
+	loginNoticeRepo := loginNoticeRepo.NewRepo(sqliteClient.Client())
 	loginTokenRepo := loginTokenRepo.NewRepo(sqliteClient.Client())
 	webSessionRepo := webSessionRepo.NewRepo(sqliteClient.Client())
 
@@ -102,6 +104,7 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 	webSessionModule := websessionusecase.NewModule(
 		loginTokenRepo,
 		webSessionRepo,
+		loginNoticeRepo,
 		userRepo,
 		cfg.URL,
 	)
@@ -112,6 +115,8 @@ func Build(ctx context.Context, cfg config.WebConfig) (*webHandler.Handler, erro
 		webSessionModule.LoginUsecase(),
 		webSessionModule.AuthenticateUsecase(),
 		webSessionModule.LogoutUsecase(),
+		webSessionModule.ListDevicesUsecase(),
+		webSessionModule.LogoutDeviceUsecase(),
 		groupModule.OpenUsecase(),
 		spaceModule.GetEntriesUsecase(),
 		spaceModule.GetBalanceUsecase(),

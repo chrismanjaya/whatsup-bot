@@ -16,6 +16,8 @@ type Web struct {
 	login        *websessionuc.Login
 	authenticate *websessionuc.Authenticate
 	logout       *websessionuc.Logout
+	listDevices  *websessionuc.ListDevices
+	logoutDevice *websessionuc.LogoutDevice
 
 	// group usecase
 	openGroup *groupuc.Open
@@ -43,6 +45,8 @@ func NewWeb(
 	login *websessionuc.Login,
 	authenticate *websessionuc.Authenticate,
 	logout *websessionuc.Logout,
+	listDevices *websessionuc.ListDevices,
+	logoutDevice *websessionuc.LogoutDevice,
 	openGroup *groupuc.Open,
 	getEntries *spaceuc.GetEntries,
 	getBalance *spaceuc.GetBalance,
@@ -61,6 +65,8 @@ func NewWeb(
 		login:        login,
 		authenticate: authenticate,
 		logout:       logout,
+		listDevices:  listDevices,
+		logoutDevice: logoutDevice,
 		openGroup:    openGroup,
 		getEntries:   getEntries,
 		getBalance:   getBalance,
@@ -84,8 +90,8 @@ func (s *Web) FindLogin(ctx context.Context, loginToken string) (*domain.User, e
 }
 
 // Login spends a sign-in link and starts a session.
-func (s *Web) Login(ctx context.Context, loginToken string) (*websessionuc.LoginResult, error) {
-	return s.login.Execute(ctx, loginToken)
+func (s *Web) Login(ctx context.Context, input websessionuc.LoginInput) (*websessionuc.LoginResult, error) {
+	return s.login.Execute(ctx, input)
 }
 
 // Authenticate returns the user signed in with the session token.
@@ -95,6 +101,15 @@ func (s *Web) Authenticate(ctx context.Context, sessionToken string) (*domain.Us
 
 func (s *Web) Logout(ctx context.Context, sessionToken string) error {
 	return s.logout.Execute(ctx, sessionToken)
+}
+
+// ListDevices lists where the user is signed in; sessionToken marks the device asking.
+func (s *Web) ListDevices(ctx context.Context, user *domain.User, sessionToken string) ([]websessionuc.Device, error) {
+	return s.listDevices.Execute(ctx, user, sessionToken)
+}
+
+func (s *Web) LogoutDevice(ctx context.Context, user *domain.User, sessionID int64) error {
+	return s.logoutDevice.Execute(ctx, user, sessionID)
 }
 
 func (s *Web) OpenGroup(ctx context.Context, user *domain.User, groupID int64) (*groupuc.OpenResult, error) {

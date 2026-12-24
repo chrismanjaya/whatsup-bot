@@ -13,6 +13,7 @@ import (
 	"whatsupbot/internal/infra/storage/sqlite"
 
 	groupRepo "whatsupbot/internal/infra/storage/sqlite/group"
+	loginNoticeRepo "whatsupbot/internal/infra/storage/sqlite/loginnotice"
 	loginTokenRepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
 	mcpTokenRepo "whatsupbot/internal/infra/storage/sqlite/mcptoken"
 	settlementRepo "whatsupbot/internal/infra/storage/sqlite/settlement"
@@ -50,6 +51,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	groupRepo := groupRepo.NewRepo(sqliteClient.Client())
 	settlementRepo := settlementRepo.NewRepo(sqliteClient.Client(), domain.EventSourceWhatsApp)
 	mcpTokenRepo := mcpTokenRepo.NewRepo(sqliteClient.Client())
+	loginNoticeRepo := loginNoticeRepo.NewRepo(sqliteClient.Client())
 	loginTokenRepo := loginTokenRepo.NewRepo(sqliteClient.Client())
 	webSessionRepo := webSessionRepo.NewRepo(sqliteClient.Client())
 
@@ -102,6 +104,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	webSessionModule := websessionusecase.NewModule(
 		loginTokenRepo,
 		webSessionRepo,
+		loginNoticeRepo,
 		userRepo,
 		cfg.WebURL,
 	)
@@ -151,6 +154,7 @@ func Build(ctx context.Context, cfg config.Config) (*whatsappHandler.Handler, er
 	handler := whatsappHandler.NewHandler(
 		whatsappClient,
 		chatbotService,
+		service.NewLoginAnnouncer(webSessionModule.AnnounceLoginsUsecase()),
 	)
 
 	handler.Register()

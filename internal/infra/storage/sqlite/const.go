@@ -99,11 +99,24 @@ const (
 		);
 
 		CREATE TABLE IF NOT EXISTS web_sessions (
-			id         INTEGER PRIMARY KEY AUTOINCREMENT,
-			user_id    INTEGER NOT NULL,
-			token_hash TEXT NOT NULL UNIQUE,
-			expires_at DATETIME NOT NULL,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id      INTEGER NOT NULL,
+			token_hash   TEXT NOT NULL UNIQUE,
+			expires_at   DATETIME NOT NULL,
+			created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			device       TEXT NOT NULL DEFAULT 'Unknown device',
+			last_used_at DATETIME,
+			FOREIGN KEY (user_id) REFERENCES users(id)
+		);
+
+		-- sign-ins the website wants the bot to tell the user about; the bot deletes a row once it is sent
+		CREATE TABLE IF NOT EXISTS login_notices (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id       INTEGER NOT NULL,
+			device        TEXT NOT NULL,
+			-- the devices signed out to make room; empty when none
+			ended_devices TEXT NOT NULL DEFAULT '',
+			signed_in_at  DATETIME NOT NULL,
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
 

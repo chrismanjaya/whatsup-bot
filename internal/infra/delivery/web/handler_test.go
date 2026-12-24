@@ -19,6 +19,7 @@ import (
 	"whatsupbot/internal/infra/storage/sqlite"
 	eventrepo "whatsupbot/internal/infra/storage/sqlite/event"
 	grouprepo "whatsupbot/internal/infra/storage/sqlite/group"
+	loginnoticerepo "whatsupbot/internal/infra/storage/sqlite/loginnotice"
 	logintokenrepo "whatsupbot/internal/infra/storage/sqlite/logintoken"
 	settlementrepo "whatsupbot/internal/infra/storage/sqlite/settlement"
 	transactionrepo "whatsupbot/internal/infra/storage/sqlite/transaction"
@@ -69,7 +70,7 @@ func newSite(t *testing.T) *site {
 	siteURL := "http://" + server.Listener.Addr().String()
 
 	users, groups := userrepo.NewRepo(db), grouprepo.NewRepo(db)
-	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(db), websessionrepo.NewRepo(db), users, siteURL)
+	sessions := websessionuc.NewModule(logintokenrepo.NewRepo(db), websessionrepo.NewRepo(db), loginnoticerepo.NewRepo(db), users, siteURL)
 	settlements := settlementrepo.NewRepo(db, domain.EventSourceWhatsApp)
 	transactions := transactionrepo.NewRepo(db, domain.EventSourceWhatsApp)
 	settling := settlementuc.NewModule(groups, settlements, transactions)
@@ -85,6 +86,8 @@ func newSite(t *testing.T) *site {
 		sessions.LoginUsecase(),
 		sessions.AuthenticateUsecase(),
 		sessions.LogoutUsecase(),
+		sessions.ListDevicesUsecase(),
+		sessions.LogoutDeviceUsecase(),
 		groupuc.NewModule(groups, users).OpenUsecase(),
 		spaces.GetEntriesUsecase(),
 		spaces.GetBalanceUsecase(),

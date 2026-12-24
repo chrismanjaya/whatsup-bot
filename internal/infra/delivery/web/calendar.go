@@ -26,8 +26,9 @@ type (
 		Days    []dayData // every day of the month; only the selected one shows
 	}
 
-	// summaryData is the number above the selected day: the balance, or what was spent in the personal space.
+	// summaryData is the small print below the selected day: the balance, or what was spent in the month in the personal space.
 	summaryData struct {
+		Title  string // the month; empty for the balance, which is not of one month
 		Label  string
 		Amount string
 		Tone   string // "owe", "gain" or empty
@@ -60,7 +61,6 @@ type (
 	dayData struct {
 		ID         string
 		Title      string
-		Count      string // how many entries; empty when there are none
 		Total      string // what was spent; empty when nothing was
 		Income     string // empty when there is none
 		Entries    []entry
@@ -194,9 +194,6 @@ func newDayData(link dateLink, day time.Time, entries []entry, s state, today ti
 		Entries:    entries,
 		IsSelected: link.IsSelected,
 		IsFuture:   link.ID > isoDay(today),
-	}
-	if len(entries) > 0 {
-		data.Count = plural(len(entries), "transaction")
 	}
 	if total, count := sumExpenses(entries); count > 0 {
 		data.Total = rupiah(total)

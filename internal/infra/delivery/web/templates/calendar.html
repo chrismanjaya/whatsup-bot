@@ -14,22 +14,24 @@
   </section>
   <aside class="day-panel" id="days" aria-label="Selected day">
     <button class="round toggle" type="button" data-panel="no-days" aria-label="Close" data-tip="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</button>
-    <div class="summary totals {{.Summary.Tone}}"><p><span>{{.Summary.Label}}</span><strong>{{.Summary.Amount}}</strong></p>{{with .Summary.Income}}<p><span>Received</span><strong class="income">{{.}}</strong></p>{{end}}</div>
     <div aria-live="polite">
     {{range .Days}}
     <section class="day" id="day-{{.ID}}"{{if not .IsSelected}} hidden{{end}}>
-      <div class="day-head"><h2>{{.Title}}</h2>{{with .Count}}<span>{{.}}</span>{{end}}</div>
+      <h2>{{.Title}}</h2>
       {{if or .Total .Income}}<div class="totals">{{with .Total}}<p><span>Spent</span><strong{{if $.IsPersonal}} class="expense"{{end}}>{{.}}</strong></p>{{end}}{{with .Income}}<p><span>Received</span><strong class="income">{{.}}</strong></p>{{end}}</div>{{end}}
+      <div class="entries">
       {{range .Entries}}
       {{if .URL}}<a class="entry opens-sheet{{if .IsOthers}} is-others{{end}}" href="{{.URL}}">{{else}}<div class="entry{{if .IsOthers}} is-others{{end}}">{{end}}
         {{template "badge" .Look}}
-        <span class="entry-text">{{.Text}}{{with .Detail}}<small>{{.}}</small>{{end}}</span>
+        <span class="entry-text" title="{{.Text}}">{{.Text}}{{with .Detail}}<small>{{.}}</small>{{end}}</span>
         <span class="entry-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
       {{if .URL}}</a>{{else}}</div>{{end}}
       {{else}}<p class="note">{{.EmptyText}}</p>{{end}}
+      </div>
     </section>
     {{end}}
     </div>
+    <div class="summary totals {{.Summary.Tone}}">{{with .Summary.Title}}<h3>{{.}}</h3>{{end}}<p><span>{{.Summary.Label}}</span><strong>{{.Summary.Amount}}</strong></p>{{with .Summary.Income}}<p><span>Received</span><strong>{{.}}</strong></p>{{end}}</div>
   </aside>
 </div>
 {{end}}

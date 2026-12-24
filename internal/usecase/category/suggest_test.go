@@ -16,7 +16,7 @@ type fakeRepo struct {
 	err  error
 }
 
-func (f fakeRepo) FindLastCategory(context.Context, int64, string) (domain.Category, error) {
+func (f fakeRepo) FindLastCategory(context.Context, int64, domain.TransactionType, string) (domain.Category, error) {
 	return f.last, f.err
 }
 
@@ -55,14 +55,14 @@ func TestSuggest(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := NewSuggest(tt.repo, tt.ai).Execute(context.Background(), &domain.User{ID: 1}, "kopi", 25000)
+			got := NewSuggest(tt.repo, tt.ai).Execute(context.Background(), &domain.User{ID: 1}, domain.Expense, "kopi", 25000)
 			if got != tt.want || tt.ai.calls != tt.calls {
 				t.Fatalf("got %s after %d calls, want %s after %d", got, tt.ai.calls, tt.want, tt.calls)
 			}
 		})
 	}
 
-	if got := NewSuggest(fakeRepo{}, nil).Execute(context.Background(), &domain.User{ID: 1}, "kopi", 1); got != domain.CategoryOther {
+	if got := NewSuggest(fakeRepo{}, nil).Execute(context.Background(), &domain.User{ID: 1}, domain.Expense, "kopi", 1); got != domain.CategoryOther {
 		t.Fatalf("without ai: %s", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestSuggestDoesNotWaitForASlowAI(t *testing.T) {
 	uc.maxWait = 10 * time.Millisecond
 
 	started := time.Now()
-	got := uc.Execute(context.Background(), &domain.User{ID: 1}, "kopi", 1)
+	got := uc.Execute(context.Background(), &domain.User{ID: 1}, domain.Expense, "kopi", 1)
 	if got != domain.CategoryOther || time.Since(started) > 500*time.Millisecond {
 		t.Fatalf("got %s after %s", got, time.Since(started))
 	}
@@ -83,7 +83,9 @@ func TestSuggestLimitsCalls(t *testing.T) {
 	uc := NewSuggest(fakeRepo{}, ai)
 	now := time.Now()
 	uc.now = func() time.Time { return now }
-	ask := func() domain.Category { return uc.Execute(context.Background(), &domain.User{ID: 1}, "kopi", 1) }
+	ask := func() domain.Category {
+		return uc.Execute(context.Background(), &domain.User{ID: 1}, domain.Expense, "kopi", 1)
+	}
 
 	for range callLimit {
 		ask()

@@ -9,13 +9,18 @@ import (
 // maxMoneyWords is the longest an amount gets: "rp 25 rb"
 const maxMoneyWords = 3
 
-var yesterdayWords = []string{"kemarin", "yesterday"}
+var (
+	yesterdayWords = []string{"kemarin", "yesterday"}
+	// incomeWords make a line an income when it starts with one: "bayar gaji 2jt" is still an expense
+	incomeWords = []string{"gaji", "gajian", "salary", "payday", "income", "pemasukan", "bonus", "thr", "refund", "cashback", "dividen", "dividend"}
+)
 
 // ExpenseLine is a short expense such as "kopi 25rb kemarin", read without AI. A field that was not found is empty.
 type ExpenseLine struct {
 	Description string
 	Amount      int64
 	Date        time.Time
+	IsIncome    bool // a guess from the first word
 }
 
 // ParseAmount reads an amount typed into an amount field: 45000, 45.000, 45rb or 1,5jt. Unlike in a message, a small number without a unit means what it says.
@@ -51,6 +56,7 @@ func ParseExpenseLine(text string, day, today time.Time) ExpenseLine {
 	words = slices.Delete(words, start, start+size)
 
 	line.Description = strings.Join(words, " ")
+	line.IsIncome = len(words) > 0 && containsString(incomeWords, strings.ToLower(words[0]))
 	return line
 }
 

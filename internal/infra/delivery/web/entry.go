@@ -16,6 +16,10 @@ import (
 const (
 	personColors  = 5
 	unknownPerson = "Former member"
+
+	// colour classes of an amount
+	amountExpense = "expense"
+	amountIncome  = "income"
 )
 
 type (
@@ -31,7 +35,7 @@ type (
 		Color   int
 	}
 
-	// entry is an expense or a settlement on the page.
+	// entry is an expense, an income or a settlement on the page.
 	entry struct {
 		ID        int64
 		Day       string // yyyy-mm-dd
@@ -40,21 +44,23 @@ type (
 		Category  string
 		Amount    int64
 		IsExpense bool
+		IsIncome  bool // only in the personal space
 
 		// shown
-		DayNumber int
-		Weekday   string
-		IsWeekend bool
-		Look      look
-		Text      string
-		Payer     personData
-		PayerText string // empty for a settlement, and in the personal space
-		AmountIDR string
-		ShareText string
-		IsLent    bool
-		IsMine    bool   // shown in green; never in the personal space, where every entry is
-		URL       string // opens it
-		MoveURL   string // changes its day; empty when the reader may not
+		DayNumber  int
+		Weekday    string
+		IsWeekend  bool
+		Look       look
+		Text       string
+		Payer      personData
+		PayerText  string // empty for a settlement, and in the personal space
+		AmountIDR  string
+		AmountTone string // colour class: money spent or received; empty for a settlement, which is neither
+		ShareText  string
+		IsLent     bool
+		IsMine     bool   // shown in green; never in the personal space, where every entry is
+		URL        string // opens it
+		MoveURL    string // changes its day; empty when the reader may not
 	}
 )
 
@@ -110,7 +116,9 @@ func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 	e.CreatedAt = expense.CreatedAt
 	e.PayerID = expense.UserID
 	e.Category = expense.Category.String()
-	e.IsExpense = true
+	e.IsIncome = expense.Type == domain.Income
+	e.IsExpense = !e.IsIncome
+	e.AmountTone = amountToneOf(expense.Type)
 	e.Look = lookOf(expense.Category)
 	e.Text = expense.Description
 	e.Payer = p.find(expense.UserID)
@@ -163,6 +171,13 @@ func newEntry(date time.Time, amount int64) entry {
 	}
 }
 
+func amountToneOf(kind domain.TransactionType) string {
+	if kind == domain.Income {
+		return amountIncome
+	}
+	return amountExpense
+}
+
 func (s state) isShowing(e entry) bool {
 	if slices.Contains(s.HiddenMembers, e.PayerID) || slices.Contains(s.HiddenCategories, e.Category) {
 		return false
@@ -170,15 +185,20 @@ func (s state) isShowing(e entry) bool {
 	return s.Search == "" || strings.Contains(strings.ToLower(e.Text+" "+e.Look.Label), strings.ToLower(s.Search))
 }
 
+// IsSettlement reports whether the entry is neither an expense nor an income.
+func (e entry) IsSettlement() bool {
+	return !e.IsExpense && !e.IsIncome
+}
+
 // Anchor is the ID of the entry on the page.
 func (e entry) Anchor() string {
-	return entryAnchor(e.IsExpense, e.ID)
+	return entryAnchor(!e.IsSettlement(), e.ID)
 }
 
 // Detail is the line under the text: who paid. The icon shows the category.
 func (e entry) Detail() string {
 	switch {
-	case !e.IsExpense:
+	case e.IsSettlement():
 		return "Settlement"
 	case e.PayerText == "":
 		return ""
@@ -189,7 +209,7 @@ func (e entry) Detail() string {
 	}
 }
 
-// sumExpenses adds up what was spent. Settlements are not spending.
+// sumExpenses adds up what was spent. Income and settlements are not spending.
 func sumExpenses(entries []entry) (int64, int) {
 	var total int64
 	var count int
@@ -200,6 +220,16 @@ func sumExpenses(entries []entry) (int64, int) {
 		}
 	}
 	return total, count
+}
+
+func sumIncome(entries []entry) int64 {
+	var total int64
+	for _, e := range entries {
+		if e.IsIncome {
+			total += e.Amount
+		}
+	}
+	return total
 }
 
 // entriesOf returns the entries dated in the month of date.

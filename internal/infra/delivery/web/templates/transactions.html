@@ -2,14 +2,14 @@
 <div class="months">
 {{with .Content}}
   <section class="month" aria-label="{{.Name}}">
-    <div class="month-head"><div><h2>{{.Name}}</h2><span><strong>{{.Total}}</strong> spent, {{.Count}}</span></div></div>
+    <div class="month-head"><div><h2>{{.Name}}</h2><span><strong>{{.Total}}</strong> spent, {{.Count}}{{with .Income}}, <b class="income">{{.}}</b> received{{end}}</span></div></div>
     {{range .Entries}}
     {{if .URL}}<a class="row opens-sheet{{if .IsMine}} is-mine{{end}}" id="{{.Anchor}}" href="{{.URL}}">{{else}}<div class="row{{if .IsMine}} is-mine{{end}}">{{end}}
       <span class="row-date{{if .IsWeekend}} is-weekend{{end}}">{{.DayNumber}}<small>{{.Weekday}}</small></span>
       {{template "badge" .Look}}
       <span class="entry-text">{{.Text}}{{with .Detail}}<small class="narrow">{{.}}</small>{{end}}</span>
       {{if not $.IsPersonal}}<span class="row-payer">{{template "person" .Payer}}<span>{{if .IsExpense}}{{.PayerText}}{{else}}Settlement{{end}}</span></span>{{end}}
-      <span class="entry-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
+      <span class="entry-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</span>
     {{if .URL}}</a>{{else}}</div>{{end}}
     {{else}}
     <div class="month-empty"><p>{{.EmptyText}}</p>{{if .ClearURL}}<a class="outline" href="{{.ClearURL}}">Show all</a>{{end}}</div>

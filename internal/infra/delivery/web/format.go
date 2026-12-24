@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"golang.org/x/text/language"
@@ -27,6 +28,11 @@ func plural(count int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", count, noun)
+}
+
+// capitalize suits plain English words.
+func capitalize(word string) string {
+	return strings.ToUpper(word[:1]) + word[1:]
 }
 
 func monthLabel(date time.Time) string {

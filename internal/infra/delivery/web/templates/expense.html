@@ -5,7 +5,7 @@
   <section class="sheet" aria-labelledby="sheet-title">
     {{template "sheet-head" .}}
     {{with .Entry}}
-    <p class="sheet-amount">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</p>
+    <p class="sheet-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</p>
     <dl class="sums">
       <div><dt>Paid by</dt><dd>{{.Payer.Name}}</dd></div>
       <div><dt>Category</dt><dd>{{.Look.Label}}</dd></div>
@@ -17,6 +17,10 @@
     <p class="note">{{.Note}}</p>
     <form method="post" action="{{.Action}}">
       <p class="field-error" id="form-error" role="alert">{{.Error}}</p>
+      {{if .HasType}}<fieldset class="line pills">{{template "icon" "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"}}<legend class="hidden-label">Type</legend>
+        <label><input type="radio" name="type" value="DB"{{if not .IsIncome}} checked{{end}}><span>Expense</span></label>
+        <label><input type="radio" name="type" value="CR"{{if .IsIncome}} checked{{end}}><span>Income</span></label>
+      </fieldset>{{end}}
       {{template "amount-field" .}}
       <label class="line">{{template "icon" "M4 7h16M4 12h16M4 17h10"}}<span class="hidden-label">Description</span><input name="description" value="{{.Description}}" maxlength="100" placeholder="Add description" autocomplete="off" required{{if eq .ErrorField "description"}} aria-invalid="true" aria-describedby="form-error"{{end}}></label>
       <label class="line">{{template "icon" "M4 4h7l9 9-7 7-9-9zM8 8h.01"}}<span class="hidden-label">Category</span><select name="category">{{range .Categories}}<option value="{{.Value}}" data-tone="{{.Look.Tone}}" data-path="{{.Look.Icon}}"{{if eq .Value $.Category}} selected{{end}}>{{.Look.Label}}</option>{{end}}</select></label>

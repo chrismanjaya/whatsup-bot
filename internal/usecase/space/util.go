@@ -37,6 +37,14 @@ func groupIDOf(group *domain.Group) *int64 {
 	return &group.ID
 }
 
+// typeIn is the type of transaction a space shows: groups only have expenses, the private space has every type (empty).
+func typeIn(group *domain.Group) domain.TransactionType {
+	if group == nil {
+		return ""
+	}
+	return domain.Expense
+}
+
 // dayOf is the calendar day in Jakarta, in a form that sorts by date.
 func dayOf(date time.Time) string {
 	return date.In(util.Jakarta).Format(time.DateOnly)

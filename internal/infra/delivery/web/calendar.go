@@ -30,6 +30,7 @@ type (
 		Label  string
 		Amount string
 		Tone   string // "owe", "gain" or empty
+		Income string // what was received; empty when nothing was
 	}
 
 	// quickData is the field that adds an expense to the selected day in one line.
@@ -64,6 +65,7 @@ type (
 		ID         string
 		Title      string
 		Total      string
+		Income     string // empty when there is none
 		Entries    []entry
 		EmptyText  string
 		IsSelected bool
@@ -152,6 +154,9 @@ func newCellData(link dateLink, day time.Time, entries []entry, today time.Time)
 	if total, count := sumExpenses(entries); count > 0 {
 		cell.Title += ", " + plural(count, "expense") + ", " + rupiah(total)
 	}
+	if income := sumIncome(entries); income > 0 {
+		cell.Title += ", income " + rupiah(income)
+	}
 	if settlements := countSettlements(entries); settlements > 0 {
 		cell.Title += ", " + plural(settlements, "settlement")
 	}
@@ -166,8 +171,13 @@ func newCellData(link dateLink, day time.Time, entries []entry, today time.Time)
 }
 
 func countSettlements(entries []entry) int {
-	_, expenses := sumExpenses(entries)
-	return len(entries) - expenses
+	var count int
+	for _, e := range entries {
+		if e.IsSettlement() {
+			count++
+		}
+	}
+	return count
 }
 
 func newDayData(link dateLink, day time.Time, entries []entry, s state, today time.Time) dayData {
@@ -181,6 +191,9 @@ func newDayData(link dateLink, day time.Time, entries []entry, s state, today ti
 	if total, count := sumExpenses(entries); count > 0 {
 		data.Total = rupiah(total)
 	}
+	if income := sumIncome(entries); income > 0 {
+		data.Income = rupiah(income)
+	}
 
 	switch {
 	case data.IsFuture:
@@ -188,7 +201,7 @@ func newDayData(link dateLink, day time.Time, entries []entry, s state, today ti
 	case s.filterCount() > 0:
 		data.EmptyText = "Nothing matches the filter."
 	default:
-		data.EmptyText = "No expenses."
+		data.EmptyText = "No " + s.noun() + "s."
 	}
 	return data
 }

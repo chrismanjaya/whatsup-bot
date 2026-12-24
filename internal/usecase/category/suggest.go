@@ -43,9 +43,9 @@ func NewSuggest(transactionRepo TransactionRepository, interpreter Interpreter) 
 }
 
 // Execute never fails: an expense is worth saving without a good category.
-func (uc *Suggest) Execute(ctx context.Context, user *domain.User, description string, amount int64) domain.Category {
+func (uc *Suggest) Execute(ctx context.Context, user *domain.User, transactionType domain.TransactionType, description string, amount int64) domain.Category {
 	// reuse the last category
-	last, err := uc.transactionRepo.FindLastCategory(ctx, user.ID, description)
+	last, err := uc.transactionRepo.FindLastCategory(ctx, user.ID, transactionType, description)
 	if err != nil {
 		util.LogWarn("find last category failed", err)
 	}

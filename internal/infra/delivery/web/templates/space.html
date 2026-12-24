@@ -30,7 +30,7 @@
 </header>
 <div class="shell">
   <aside class="side" id="side" popover aria-label="Month and filter">
-    <a class="create keeps-day opens-sheet" href="{{.AddURL}}">{{template "icon" "M12 5v14M5 12h14"}}Add expense</a>
+    <a class="create keeps-day opens-sheet" href="{{.AddURL}}">{{template "icon" "M12 5v14M5 12h14"}}{{.AddLabel}}</a>
     {{template "mini" .Mini}}
     {{with .Filter}}{{template "filter" .}}{{end}}
   </aside>
@@ -39,7 +39,7 @@
     {{template "view" .}}
   </main>
 </div>
-<a class="fab keeps-day opens-sheet" href="{{.AddURL}}" aria-label="Add expense">{{template "icon" "M12 5v14M5 12h14"}}</a>
+<a class="fab keeps-day opens-sheet" href="{{.AddURL}}" aria-label="{{.AddLabel}}">{{template "icon" "M12 5v14M5 12h14"}}</a>
 {{with .Notice}}
 <div class="toast" role="status"><span>{{.Text}}</span>{{if .UndoAction}}<form method="post" action="{{.UndoAction}}">{{if .UndoDate}}<input type="hidden" name="date" value="{{.UndoDate}}">{{end}}<button type="submit">Undo</button></form>{{end}}</div>
 {{end}}

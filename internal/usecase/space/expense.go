@@ -19,7 +19,7 @@ const (
 )
 
 type (
-	// Expense is an expense with what it means for the user who looks at it.
+	// Expense is an expense, or an income in the private space, with what it means for the user who looks at it.
 	Expense struct {
 		*domain.Transaction
 		Share     int64 // the user's own part
@@ -28,6 +28,7 @@ type (
 
 	// ExpenseInput is what the user typed for an expense.
 	ExpenseInput struct {
+		Type        domain.TransactionType // empty: an expense when adding, unchanged when updating
 		Description string
 		Amount      int64
 		Category    domain.Category // empty: pick one for the user, only when adding
@@ -44,7 +45,7 @@ func newExpense(transaction *domain.Transaction, members []*domain.GroupMember, 
 	}
 }
 
-// getExpense returns an expense of the space. One from another space, another user's private one or an income is reported as not found, so its ID tells nothing.
+// getExpense returns an expense of the space. One from another space, another user's private one or a group's income is reported as not found, so its ID tells nothing.
 func getExpense(ctx context.Context, transactionRepo TransactionRepository, user *domain.User, group *domain.Group, id int64) (*domain.Transaction, error) {
 	transaction, err := transactionRepo.FindByID(ctx, id)
 	if err != nil {
@@ -73,17 +74,23 @@ func getOwnExpense(ctx context.Context, groupRepo GroupRepository, transactionRe
 
 func isInSpace(transaction *domain.Transaction, user *domain.User, group *domain.Group) bool {
 	switch {
-	case transaction == nil || transaction.Type != domain.Expense:
+	case transaction == nil:
 		return false
 	case group == nil:
 		return transaction.GroupID == nil && transaction.UserID == user.ID
 	default:
-		return transaction.GroupID != nil && *transaction.GroupID == group.ID
+		return transaction.GroupID != nil && *transaction.GroupID == group.ID && transaction.Type == domain.Expense
 	}
 }
 
 // clean returns the input with tidy spaces, or why it can't be saved. The upper limit of the amount is checked where every expense is saved.
-func (in ExpenseInput) clean(now time.Time) (ExpenseInput, error) {
+func (in ExpenseInput) clean(group *domain.Group, now time.Time) (ExpenseInput, error) {
+	if in.Type != "" && !in.Type.Valid() {
+		return in, util.Wrap(constant.ErrInvalidRequest, "unknown type")
+	}
+	if in.Type == domain.Income && group != nil {
+		return in, util.Wrap(constant.ErrInvalidRequest, "groups only have expenses")
+	}
 	if in.Amount <= 0 {
 		return in, util.Wrap(constant.ErrInvalidTransactionAmount, "amount must be above zero")
 	}

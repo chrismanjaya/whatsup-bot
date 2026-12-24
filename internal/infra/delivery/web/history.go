@@ -83,11 +83,21 @@ func newChangeData(change spaceuc.Change, p people, today time.Time) changeData 
 		return data
 	}
 	facts := rupiah(current.Amount)
+	if current.Type == domain.Income {
+		facts = "Income " + facts
+	}
 	if !isSettlement {
 		facts += ", " + lookOf(current.Category).Label
 	}
 	data.Lines = []string{facts + ", " + dateLabel(current.Date(), today)}
 	return data
+}
+
+func typeLabel(kind domain.TransactionType) string {
+	if kind == domain.Income {
+		return "Income"
+	}
+	return "Expense"
 }
 
 // compareSnapshots says what an update changed.
@@ -98,6 +108,7 @@ func compareSnapshots(before, after spaceuc.Snapshot, today time.Time) []string 
 			lines = append(lines, name+" changed from "+from+" to "+to)
 		}
 	}
+	add("Type", typeLabel(before.Type), typeLabel(after.Type))
 	add("Amount", rupiah(before.Amount), rupiah(after.Amount))
 	add("Description", before.Description, after.Description)
 	add("Category", lookOf(before.Category).Label, lookOf(after.Category).Label)

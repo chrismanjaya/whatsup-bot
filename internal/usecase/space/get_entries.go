@@ -13,7 +13,7 @@ import (
 const noLimit = -1
 
 type (
-	// GetEntries lists the expenses and settlements of a space in a period.
+	// GetEntries lists the expenses and settlements of a space in a period, and the income of the private space.
 	GetEntries struct {
 		groupRepo       GroupRepository
 		settlementRepo  SettlementRepository
@@ -22,7 +22,7 @@ type (
 
 	EntriesResult struct {
 		Members     []*domain.GroupMember
-		Expenses    []Expense            // oldest first
+		Expenses    []Expense            // oldest first; with income in the private space
 		Settlements []*domain.Settlement // oldest first
 		PreviousDay *time.Time           // the newest day before the period with an expense or settlement; nil when there is none
 	}
@@ -58,7 +58,7 @@ func (uc *GetEntries) Execute(ctx context.Context, user *domain.User, group *dom
 	}
 
 	// find older expenses
-	result.PreviousDay, err = uc.transactionRepo.GetLastDayBefore(ctx, user.ID, groupIDOf(group), period.Start, domain.Expense)
+	result.PreviousDay, err = uc.transactionRepo.GetLastDayBefore(ctx, user.ID, groupIDOf(group), period.Start, typeIn(group))
 	if err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "find older expenses failed", err)
 	}
@@ -86,8 +86,8 @@ func (uc *GetEntries) Execute(ctx context.Context, user *domain.User, group *dom
 
 func (uc *GetEntries) getTransactions(ctx context.Context, user *domain.User, group *domain.Group, period domain.TransactionPeriod) ([]*domain.Transaction, error) {
 	if group == nil {
-		return uc.transactionRepo.GetListPersonal(ctx, user.ID, period.Start, period.End, domain.Expense)
+		return uc.transactionRepo.GetListPersonal(ctx, user.ID, period.Start, period.End, typeIn(group))
 	}
-	transactions, _, err := uc.transactionRepo.GetListByPeriod(ctx, user.ID, &group.ID, period.Start, period.End, domain.Expense, noLimit, 0)
+	transactions, _, err := uc.transactionRepo.GetListByPeriod(ctx, user.ID, &group.ID, period.Start, period.End, typeIn(group), noLimit, 0)
 	return transactions, err
 }

@@ -30,7 +30,7 @@ func (uc *UpdateExpense) Execute(ctx context.Context, user *domain.User, group *
 	}
 
 	// validate input
-	input, err = input.clean(now)
+	input, err = input.clean(group, now)
 	if err != nil {
 		return err
 	}
@@ -43,6 +43,7 @@ func (uc *UpdateExpense) Execute(ctx context.Context, user *domain.User, group *
 		Target: target,
 		Action: transaction.AmendActionUpdate,
 		Change: transaction.TransactionDraft{
+			Type:        input.Type,
 			Amount:      input.Amount,
 			Category:    input.Category,
 			Description: input.Description,

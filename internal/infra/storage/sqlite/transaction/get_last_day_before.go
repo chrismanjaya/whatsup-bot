@@ -14,10 +14,10 @@ const getLastDayBeforeQuery = `
 		-- no group: only what the user recorded outside any group
 		((? IS NULL AND group_id IS NULL AND user_id = ?) OR group_id = ?)
 		AND substr(transaction_date, 1, 10) < ?
-		AND type = ?
+		AND (? = '' OR type = ?)
 `
 
-// GetLastDayBefore returns the newest day before day with a transaction in the group, or in the user's private chat when groupID is nil; nil when there is none.
+// GetLastDayBefore returns the newest day before day with a transaction in the group, or in the user's private chat when groupID is nil; nil when there is none. An empty transactionType counts every type.
 func (r *Repository) GetLastDayBefore(ctx context.Context, userID int64, groupID *int64, day time.Time, transactionType domain.TransactionType) (*time.Time, error) {
 	var last sql.NullString
 	if err := r.db.QueryRowContext(ctx, getLastDayBeforeQuery,
@@ -25,6 +25,7 @@ func (r *Repository) GetLastDayBefore(ctx context.Context, userID int64, groupID
 		userID,
 		groupID,
 		day.Format(dateFormat),
+		transactionType.String(),
 		transactionType.String(),
 	).Scan(&last); err != nil {
 		return nil, util.Wrap(err, "query last transaction day failed")

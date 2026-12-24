@@ -10,6 +10,7 @@ type monthData struct {
 	Name       string
 	Total      string
 	Count      string
+	Income     string // received; empty when there is none
 	Entries    []entry
 	EmptyText  string
 	ClearURL   string // empty when no filter is on
@@ -25,8 +26,11 @@ func newMonthData(entries []entry, previousDay *time.Time, s state) monthData {
 		Total:      rupiah(total),
 		Count:      plural(count, "expense"),
 		Entries:    entries,
-		EmptyText:  "No expenses this month.",
+		EmptyText:  "No " + s.noun() + "s this month.",
 		IsPersonal: s.GroupID == 0,
+	}
+	if income := sumIncome(entries); income > 0 {
+		data.Income = rupiah(income)
 	}
 	if s.filterCount() > 0 {
 		data.EmptyText = "Nothing matches the filter this month."

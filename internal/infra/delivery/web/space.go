@@ -186,7 +186,7 @@ func (h *Handler) buildCalendar(ctx context.Context, req *spaceRequest) (any, er
 	// the balance, or what was spent in the personal space
 	if req.group == nil {
 		total, _ := sumExpenses(monthEntries)
-		summary := summaryData{Label: "Spent in " + req.state.Date.Format("January"), Amount: rupiah(total)}
+		summary := summaryData{Title: req.state.Date.Format("January"), Label: "Spent", Amount: rupiah(total)}
 		if income := sumIncome(monthEntries); income > 0 {
 			summary.Income = rupiah(income)
 		}

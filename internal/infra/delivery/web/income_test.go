@@ -31,7 +31,8 @@ func TestIncomeInPersonal(t *testing.T) {
 	expect(t, "add income", status, http.StatusOK, body, "Added gaji as Other",
 		`<span class="entry-amount income">Rp10.000.000`, `<span class="entry-amount expense">Rp25.000`,
 		// it isn't spending
-		"Spent in December</span><strong>Rp25.000</strong>", `Received</span><strong class="income">Rp10.000.000</strong>`, "2 transactions", "1 expense, Rp25.000, income Rp10.000.000")
+		`<strong class="expense">Rp25.000</strong>`, `Received</span><strong class="income">Rp10.000.000</strong>`,
+		"<h3>December</h3><p><span>Spent</span><strong>Rp25.000</strong></p><p><span>Received</span><strong>Rp10.000.000</strong>", "1 expense, Rp25.000, income Rp10.000.000")
 	if got := s.typeOf(3); got != domain.Income {
 		t.Fatalf("saved as %s", got)
 	}

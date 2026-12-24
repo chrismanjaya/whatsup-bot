@@ -134,7 +134,7 @@ func (h *Handler) inSpace(isGroup bool, next entryHandler) userHandler {
 
 		query := r.URL.Query()
 		view, ok := findView(query.Get(paramView))
-		if !ok || (view.IsGroupOnly && !isGroup) {
+		if !ok {
 			view.Key = defaultView
 		}
 		req.state = parseState(groupID, view.Key, query, h.now())

@@ -33,6 +33,19 @@ type (
 		Categories []categoryBar
 	}
 
+	// personalBalanceData is what came in and went out of the personal space in one month.
+	personalBalanceData struct {
+		MonthName  string
+		Balance    string
+		Tone       string // colour class; empty when it is zero
+		Received   string
+		Spent      string
+		Total      string // spent, without a sign
+		Comparison string
+		Expenses   []categoryBar
+		Income     []categoryBar
+	}
+
 	transferData struct {
 		Text      string
 		Amount    string
@@ -87,7 +100,7 @@ func newBalanceData(balance *settlementuc.Balance, result *spaceuc.EntriesResult
 	data.MonthTotal = rupiah(total)
 	data.Comparison = compareMonths(total, previous, previousMonth.Format("January"))
 	data.Payers = newPayers(month, total, p)
-	data.Categories = newCategoryBars(month)
+	data.Categories = newCategoryBars(month, func(e entry) bool { return e.IsExpense })
 
 	var share int64
 	for _, expense := range result.Expenses {
@@ -96,6 +109,34 @@ func newBalanceData(balance *settlementuc.Balance, result *spaceuc.EntriesResult
 		}
 	}
 	data.Share = rupiah(share)
+	return data
+}
+
+// newPersonalBalanceData sums up the month in s. result covers that month and the one before.
+func newPersonalBalanceData(result *spaceuc.EntriesResult, reader *domain.User, s state) personalBalanceData {
+	entries := newEntries(result, reader, s.withoutFilter())
+	month := entriesOf(entries, s.Date)
+	spent, _ := sumExpenses(month)
+	received := sumIncome(month)
+	previousMonth := startOfMonth(s.Date).AddDate(0, -1, 0)
+	previous, _ := sumExpenses(entriesOf(entries, previousMonth))
+
+	data := personalBalanceData{
+		MonthName:  s.Date.Format("January"),
+		Balance:    rupiah(received - spent),
+		Received:   rupiah(received),
+		Spent:      negative(spent),
+		Total:      rupiah(spent),
+		Comparison: compareMonths(spent, previous, previousMonth.Format("January")),
+		Expenses:   newCategoryBars(month, func(e entry) bool { return e.IsExpense }),
+		Income:     newCategoryBars(month, func(e entry) bool { return e.IsIncome }),
+	}
+	switch {
+	case received > spent:
+		data.Tone = amountIncome
+	case received < spent:
+		data.Balance, data.Tone = negative(spent-received), amountExpense
+	}
 	return data
 }
 
@@ -175,14 +216,15 @@ func newPayers(month []entry, total int64, p people) []payerData {
 	return payers
 }
 
-func newCategoryBars(month []entry) []categoryBar {
+// newCategoryBars adds up the entries that isCounted picks, the largest category first.
+func newCategoryBars(month []entry, isCounted func(entry) bool) []categoryBar {
 	type sum struct {
 		category string
 		amount   int64
 	}
 	var sums []sum
 	for _, e := range month {
-		if !e.IsExpense {
+		if !isCounted(e) {
 			continue
 		}
 		i := slices.IndexFunc(sums, func(s sum) bool { return s.category == e.Category })

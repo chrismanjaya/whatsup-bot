@@ -95,3 +95,30 @@ func TestGroupsOnlyTakeExpenses(t *testing.T) {
 		t.Fatalf("saved as %s", got)
 	}
 }
+
+func TestPersonalBalance(t *testing.T) {
+	s := newSite(t)
+	a := s.signIn(alice, 0)
+	target := s.url + "/personal/balance?date="
+	s.spend(alice, 0, "2026-11-20", "shoes", 300000, domain.CategoryFashion)
+	s.record(domain.Income, alice, 0, "2026-12-01", "gaji", 1000000, domain.CategorySalary)
+	s.spend(alice, 0, "2026-12-20", "kopi", 25000, domain.CategoryFood)
+	// not hers alone, or not hers
+	s.spend(alice, trip, "2026-12-20", "hotel", 400000, domain.CategoryHousing)
+	s.record(domain.Income, bob, 0, "2026-12-20", "bob-bonus", 7000000, domain.CategoryGift)
+
+	body := a.open(target + "2026-12")
+	expect(t, "december", 200, 200, body, "Balance in December", `income"><strong>Rp975.000`,
+		`<dd class="income">Rp1.000.000`, `<dd class="expense">−Rp25.000`, "Rp275.000 less than November", "<span>Salary</span>", "<span>Food</span>")
+	expectNone(t, "december", body, "Housing", "Gift", "Fashion", "7.975.000", "Settle up")
+
+	expect(t, "more spent", 200, 200, a.open(target+"2026-11"), `expense"><strong>−Rp300.000`, "Nothing received this month")
+	expect(t, "empty", 200, 200, a.open(target+"2026-08"), `<p class="month-total"><strong>Rp0`)
+
+	// a filter elsewhere doesn't change it, and forms opened here come back here
+	expect(t, "filtered", 200, 200, a.open(target+"2026-12&hide_category=food"), "Rp975.000")
+	_, path, _ := a.post(s.url+"/personal/expenses?view=balance", formFor("5000", "teh", "food", "2026-12-21"))
+	if path != "/personal/balance" {
+		t.Fatalf("landed on %s", path)
+	}
+}

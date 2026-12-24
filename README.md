@@ -237,7 +237,7 @@ The website shows one space at a time:
 | Address | Shows |
 |---|---|
 | `/groups/{id}/calendar`, `/transactions`, `/balance`, `/history` | One group, to its members only. Anyone else gets the same page as for a group that doesn't exist |
-| `/personal/calendar`, `/transactions`, `/history` | What the signed-in user recorded in a private chat, income included. The address holds no user. These transactions never show in a group and never count in a balance |
+| `/personal/calendar`, `/transactions`, `/balance`, `/history` | What the signed-in user recorded in a private chat, income included. The address holds no user. Its balance is the month's income minus its expenses. These transactions never show in a group and never count in a group's balance |
 
 `?date=2026-12` or `?date=2026-12-22` picks the month or day, `hide_member`, `hide_category` and `q` filter it. Income only shows in Personal; a group shows and accepts expenses only. Pages load one month at a time and are compressed, because the VM's free outgoing traffic is limited.
 

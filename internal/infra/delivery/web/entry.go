@@ -55,7 +55,7 @@ type (
 		Payer      personData
 		PayerText  string // empty for a settlement, and in the personal space
 		AmountIDR  string
-		AmountTone string // colour class: money spent or received; empty for a settlement, which is neither
+		AmountTone string // colour class: money spent or received; empty in a group, which only has expenses
 		ShareText  string
 		IsLent     bool
 		IsMine     bool   // shown in green; never in the personal space, where every entry is
@@ -118,7 +118,6 @@ func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 	e.Category = expense.Category.String()
 	e.IsIncome = expense.Type == domain.Income
 	e.IsExpense = !e.IsIncome
-	e.AmountTone = amountToneOf(expense.Type)
 	e.Look = lookOf(expense.Category)
 	e.Text = expense.Description
 	e.Payer = p.find(expense.UserID)
@@ -127,6 +126,7 @@ func newExpenseEntry(expense spaceuc.Expense, p people, s state) entry {
 		e.MoveURL = s.expenseURL(entryPath(e.ID) + "/move")
 	}
 	if s.GroupID == 0 {
+		e.AmountTone = amountToneOf(expense.Type)
 		return e
 	}
 

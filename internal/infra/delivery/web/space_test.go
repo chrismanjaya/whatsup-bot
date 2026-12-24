@@ -111,8 +111,8 @@ func TestPrivateExpensesStayPrivate(t *testing.T) {
 	// private expenses don't move the balance: only half the hotel is owed
 	expect(t, "balance", http.StatusOK, http.StatusOK, b.open(s.url+spacePath(trip, viewBalance)), "You owe Alice", "Rp20.000")
 
-	// and have no balance of their own
-	for _, path := range []string{"/personal/balance", "/personal/nope", "/personal/2/calendar"} {
+	// there are no other addresses in the personal space
+	for _, path := range []string{"/personal/nope", "/personal/2/calendar"} {
 		status, _, _ := a.get(s.url + path)
 		expect(t, path, status, http.StatusNotFound, "")
 	}
@@ -309,10 +309,10 @@ func TestSpacePicker(t *testing.T) {
 	s := newSite(t)
 	a := s.signIn(alice, 0)
 
-	// another space keeps the month, not the filter; Personal has no balance
+	// another space keeps the view and month, not the filter
 	body := a.open(s.url + spacePath(trip, viewBalance) + "?date=2026-10&hide_member=2")
-	expect(t, "picker", http.StatusOK, http.StatusOK, body, `href="/groups/1/balance?date=2026-10"`, `href="/personal/calendar?date=2026-10"`)
-	expectNone(t, "personal tabs", a.open(s.url+"/personal/calendar"), "/personal/balance", "Members", "not in a group yet")
+	expect(t, "picker", http.StatusOK, http.StatusOK, body, `href="/groups/1/balance?date=2026-10"`, `href="/personal/balance?date=2026-10"`)
+	expectNone(t, "personal tabs", a.open(s.url+"/personal/calendar"), "Members", "not in a group yet")
 }
 
 func TestCompression(t *testing.T) {

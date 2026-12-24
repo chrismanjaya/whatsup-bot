@@ -29,14 +29,13 @@ type viewInfo struct {
 	Page         string
 	IsMonthly    bool // shows one month, with links to the others
 	IsFilterable bool
-	IsGroupOnly  bool
 }
 
 // views are the tabs of a space, in order.
 var views = []viewInfo{
 	{Key: viewCalendar, Label: "Calendar", Icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", Page: pageCalendar, IsMonthly: true, IsFilterable: true},
 	{Key: viewTransactions, Label: "Transactions", Icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", Page: pageTransactions, IsMonthly: true, IsFilterable: true},
-	{Key: viewBalance, Label: "Balance", Icon: "M12 4v16M7 20h10M5 7h14M5 7l-2.5 6h5zM19 7l-2.5 6h5z", Page: pageBalance, IsMonthly: true, IsGroupOnly: true},
+	{Key: viewBalance, Label: "Balance", Icon: "M12 4v16M7 20h10M5 7h14M5 7l-2.5 6h5zM19 7l-2.5 6h5z", Page: pageBalance, IsMonthly: true},
 	{Key: viewHistory, Label: "History", Icon: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", Page: pageHistory},
 }
 
@@ -80,7 +79,7 @@ func (h *Handler) space(w http.ResponseWriter, r *http.Request, user *domain.Use
 	}
 
 	view, ok := findView(viewKey)
-	if !ok || (view.IsGroupOnly && groupID == 0) {
+	if !ok {
 		renderNotFound(w)
 		return
 	}
@@ -187,17 +186,20 @@ func (h *Handler) buildTransactions(ctx context.Context, req *spaceRequest) (any
 }
 
 func (h *Handler) buildBalance(ctx context.Context, req *spaceRequest) (any, error) {
-	balance, err := h.webService.GetBalance(ctx, req.user, req.group)
-	if err != nil {
-		return nil, util.Wrap(err, "get balance failed")
-	}
-
 	// the month before too, to compare
 	period := periodOf(req.state.Date)
 	period.Start = period.Start.AddDate(0, -1, 0)
 	result, err := h.webService.GetEntries(ctx, req.user, req.group, period)
 	if err != nil {
 		return nil, util.Wrap(err, "get months to compare failed")
+	}
+	if req.group == nil {
+		return newPersonalBalanceData(result, req.user, req.state), nil
+	}
+
+	balance, err := h.webService.GetBalance(ctx, req.user, req.group)
+	if err != nil {
+		return nil, util.Wrap(err, "get balance failed")
 	}
 	return newBalanceData(balance, result, req.user, req.state, req.today), nil
 }
@@ -236,9 +238,6 @@ func newSpaceData(user *domain.User, group *domain.Group, groups []*domain.Group
 	}
 
 	for _, tab := range views {
-		if tab.IsGroupOnly && group == nil {
-			continue
-		}
 		data.Tabs = append(data.Tabs, linkData{
 			Label:     tab.Label,
 			Icon:      tab.Icon,
@@ -258,9 +257,6 @@ func newSpaceData(user *domain.User, group *domain.Group, groups []*domain.Group
 		})
 	}
 	other.GroupID = 0
-	if view.IsGroupOnly {
-		other.View = defaultView
-	}
 	data.Spaces = append(data.Spaces, linkData{
 		Label:     personalName,
 		URL:       other.url(),

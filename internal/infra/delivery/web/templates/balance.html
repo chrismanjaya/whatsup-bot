@@ -1,5 +1,6 @@
-{{define "view"}}
-{{with .Content}}
+{{define "view"}}{{if .IsPersonal}}{{template "personal-balance" .Content}}{{else}}{{template "group-balance" .Content}}{{end}}{{end}}
+
+{{define "group-balance"}}
 <div class="balance">
   <section class="tile">
     {{range .Transfers}}<p class="transfer {{.Tone}}"><span>{{.Text}}</span><strong>{{.Amount}}</strong></p>
@@ -22,10 +23,38 @@
   </section>
   <section class="tile">
     <h2>By category</h2>
-    {{range .Categories}}
-    <div class="category"><p><span>{{.Label}}</span><span>{{.Amount}}</span></p><svg aria-hidden="true" width="100%" height="6"><rect class="tone-{{.Tone}}" width="{{printf "%.2f" .Width}}%" height="6" rx="3"/></svg></div>
-    {{else}}<p class="note">Nothing spent this month.</p>{{end}}
+    {{range .Categories}}{{template "category-bar" .}}{{else}}<p class="note">Nothing spent this month.</p>{{end}}
   </section>
 </div>
 {{end}}
+
+{{define "personal-balance"}}
+<div class="balance">
+  <section class="tile">
+    <h2>Balance in {{.MonthName}}</h2>
+    <p class="month-total{{with .Tone}} {{.}}{{end}}"><strong>{{.Balance}}</strong></p>
+    <dl class="sums">
+      <div><dt>Received</dt><dd class="income">{{.Received}}</dd></div>
+      <div><dt>Spent</dt><dd class="expense">{{.Spent}}</dd></div>
+    </dl>
+    <p class="note">What you received minus what you spent this month. Group expenses don't count here.</p>
+  </section>
+  <section class="tile">
+    <h2>Spent in {{.MonthName}}</h2>
+    <p class="month-total">{{.Total}}</p>
+    <p class="note">{{.Comparison}}</p>
+  </section>
+  <section class="tile">
+    <h2>Spent by category</h2>
+    {{range .Expenses}}{{template "category-bar" .}}{{else}}<p class="note">Nothing spent this month.</p>{{end}}
+  </section>
+  <section class="tile">
+    <h2>Received by category</h2>
+    {{range .Income}}{{template "category-bar" .}}{{else}}<p class="note">Nothing received this month.</p>{{end}}
+  </section>
+</div>
+{{end}}
+
+{{define "category-bar"}}
+    <div class="category"><p><span>{{.Label}}</span><span>{{.Amount}}</span></p><svg aria-hidden="true" width="100%" height="6"><rect class="tone-{{.Tone}}" width="{{printf "%.2f" .Width}}%" height="6" rx="3"/></svg></div>
 {{end}}

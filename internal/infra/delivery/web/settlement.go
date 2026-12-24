@@ -34,8 +34,6 @@ type (
 
 		// recorded before
 		Payment  string // who paid whom, which can't be changed
-		Payer    string
-		Receiver string
 		Recorder string // empty when it is the reader
 		DayText  string
 	}
@@ -240,7 +238,6 @@ func (h *Handler) savedSettlementData(r *entryRequest, result *spaceuc.Settlemen
 	settlement, p := result.Settlement, people{reader: r.user, members: result.Members}
 	data := h.newSettlementData(r)
 	data.Payment = p.payment(settlement)
-	data.Payer, data.Receiver = p.find(settlement.FromUserID).Name, p.find(settlement.ToUserID).Name
 	return data
 }
 

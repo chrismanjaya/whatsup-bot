@@ -21,7 +21,6 @@ const (
 type (
 	calendarData struct {
 		Summary summaryData
-		Quick   quickData
 		LastDay string // yyyy-mm-dd: an entry can't be moved past it
 		Cells   []cellData
 		Days    []dayData // every day of the month; only the selected one shows
@@ -33,13 +32,6 @@ type (
 		Amount string
 		Tone   string // "owe", "gain" or empty
 		Income string // what was received; empty when nothing was
-	}
-
-	// quickData is the field that adds an expense to the selected day in one line.
-	quickData struct {
-		Action   string
-		Date     string
-		IsHidden bool // the selected day is in the future
 	}
 
 	cellData struct {
@@ -130,7 +122,6 @@ func newCalendarData(entries []entry, s state, today time.Time, summary summaryD
 
 	data := calendarData{
 		Summary: summary,
-		Quick:   quickData{Action: s.expenseURL("/quick"), Date: isoDay(s.Date), IsHidden: isoDay(s.Date) > isoDay(today)},
 		LastDay: isoDay(today),
 	}
 	for _, link := range newDateLinks(s, today) {

@@ -252,7 +252,7 @@ The website shows one space at a time:
 
 **Category.** An expense added without one gets the category its owner last used for the same description. If there is none, Gemini picks it, with at most 4 calls a minute and 5 seconds of waiting. Otherwise it becomes `other`. Income in Personal works the same way. The unit reads `GEMINI_API_KEY` from `~/whatsup-bot.env`, like the bot.
 
-**Income.** The form in Personal has an Expense/Income choice. The one-line field saves an income when the text starts with a word like `gaji`, `bonus` or `refund` (`incomeWords` in `internal/usecase/prediction/expense.go`), and never does in a group.
+**Income.** The form in Personal has an Expense/Income choice. A group never takes income.
 
 ### MCP access
 

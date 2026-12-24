@@ -23,10 +23,12 @@ func TestIncomeInPersonal(t *testing.T) {
 	page := s.url + "/personal/expenses"
 	s.spend(alice, 0, "2026-12-20", "kopi", 25000, domain.CategoryFood)
 
-	// add in one line; the category of an earlier expense with the same words doesn't count
+	// the category of an earlier expense with the same words doesn't count
 	s.spend(alice, 0, "2026-11-20", "gaji", 1000, domain.CategoryHobby)
-	status, _, body := a.post(page+"/quick?view=calendar", url.Values{"text": {"gaji 10jt"}, "date": {"2026-12-20"}})
-	expect(t, "quick income", status, http.StatusOK, body, "Added gaji as Other",
+	added := formFor("10jt", "gaji", "", "2026-12-20")
+	added.Set("type", "CR")
+	status, _, body := a.post(page+"?view=calendar", added)
+	expect(t, "add income", status, http.StatusOK, body, "Added gaji as Other",
 		`<span class="entry-amount income">Rp10.000.000`, `<span class="entry-amount expense">Rp25.000`,
 		// it isn't spending
 		"<strong>Rp25.000</strong>", "Rp10.000.000 received", "1 expense, Rp25.000, income Rp10.000.000")
@@ -87,12 +89,6 @@ func TestGroupsOnlyTakeExpenses(t *testing.T) {
 	}
 	if after := s.dump(); after != before {
 		t.Fatalf("something changed:\n%s", after)
-	}
-
-	// paying a helper from the group is an expense
-	b.post(page+"/quick", url.Values{"text": {"gaji pembantu 2jt"}, "date": {"2026-12-20"}})
-	if got := s.typeOf(id + 1); got != domain.Expense {
-		t.Fatalf("saved as %s", got)
 	}
 }
 

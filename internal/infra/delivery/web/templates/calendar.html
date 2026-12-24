@@ -14,7 +14,7 @@
   </section>
   <aside class="day-panel" id="days" aria-label="Selected day">
     <button class="round toggle" type="button" data-panel="no-days" aria-label="Close" data-tip="Close">{{template "icon" "M6 6l12 12M18 6L6 18"}}</button>
-    <div aria-live="polite">
+    <div class="days" aria-live="polite">
     {{range .Days}}
     <section class="day" id="day-{{.ID}}"{{if not .IsSelected}} hidden{{end}}>
       <h2>{{.Title}}</h2>

@@ -250,16 +250,19 @@ code { padding: 2px 6px; font-size: 14px; }
 .person { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--tone); color: #ffffff; font-size: 13px; line-height: 1; display: grid; place-items: center; }
 
 /* selected day */
-.day-panel { flex: none; position: sticky; top: var(--bar); width: 300px; height: calc(100vh - var(--bar) - 16px); padding: 20px; border-radius: 24px; background: var(--surface); overflow-y: auto; }
+.day-panel { flex: none; position: sticky; top: var(--bar); width: 300px; height: calc(100vh - var(--bar) - 16px); border-radius: 24px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
+.days { flex: 1; min-height: 0; padding: 20px 20px 0; }
+.day:not([hidden]) { height: 100%; display: flex; flex-direction: column; }
 .day h2 { margin-bottom: 10px; padding-right: 32px; font-size: 17px; font-weight: 400; }
 /* names on the left, amounts below each other on the right */
 .totals p { padding: 2px 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .totals span { color: var(--muted); font-size: 13px; }
 .totals strong { font-size: 15px; font-weight: 500; white-space: nowrap; }
-.day .totals { margin-bottom: 10px; }
-.entries { padding: 8px 0; border: solid var(--rule); border-width: 1px 0; }
-/* the month or the balance: small, below the day */
-.summary { margin-top: 12px; }
+.day .totals { padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+/* a long list scrolls between the day and the month */
+.entries { flex: 1; min-height: 0; margin: 0 -20px; padding: 8px 20px; overflow-y: auto; }
+/* the month or the balance: small, always at the bottom */
+.summary { flex: none; padding: 12px 20px 14px; background: var(--form); }
 .summary h3 { margin: 0 0 2px; font-size: 13px; font-weight: 500; }
 .summary strong { font-size: 13px; }
 .day-panel > .toggle { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; }
@@ -468,9 +471,9 @@ header:not(:has([data-tip]:hover)) [data-tip]:focus-visible::after, .amount-fiel
 
   /* without the sidebar: + at the top left, the filter at the bottom right */
   .fab { top: calc(var(--bar) + 4px); bottom: auto; left: 20px; right: auto; width: 48px; height: 48px; }
-  .filter-button { position: fixed; z-index: 12; right: 28px; bottom: 28px; min-height: 48px; border-color: transparent; border-radius: 24px; background: var(--surface); box-shadow: 0 1px 3px rgba(31, 31, 31, .28), 0 4px 10px rgba(31, 31, 31, .12); }
-  .side { inset: auto 28px 88px auto; max-height: calc(100vh - var(--bar) - 96px); }
-  .day-panel { padding-bottom: 84px; }
+  html:not(.no-days) body:has(.day-panel) { --days: 316px; } /* the filter stays beside the day panel */
+  .filter-button { position: fixed; z-index: 12; right: calc(28px + var(--days, 0px)); bottom: 28px; min-height: 48px; border-color: transparent; border-radius: 24px; background: var(--surface); box-shadow: 0 1px 3px rgba(31, 31, 31, .28), 0 4px 10px rgba(31, 31, 31, .12); }
+  .side { inset: auto calc(28px + var(--days, 0px)) 88px auto; max-height: calc(100vh - var(--bar) - 96px); }
   /* + lies on the first day of the calendar, and beside the other views */
   body:has(.calendar-page) { --plus: 52px; }
   body:has(.calendar-page) .fab { position: absolute; }
@@ -486,7 +489,6 @@ header:not(:has([data-tip]:hover)) [data-tip]:focus-visible::after, .amount-fiel
   html:not(.no-side) .filter-button, html:not(.no-side) .fab, html:not(.no-side) .month-menu { display: none; }
   html:not(.no-side) .heading h1 { position: static; width: auto; height: auto; margin-left: 8px; clip-path: none; }
   html:not(.no-side) .side .create { display: flex; }
-  html:not(.no-side) .day-panel { padding-bottom: 20px; }
   html:not(.no-side) body .main { padding: 0; }
 }
 
@@ -540,7 +542,10 @@ header:not(:has([data-tip]:hover)) [data-tip]:focus-visible::after, .amount-fiel
   .dots { display: flex; justify-content: center; gap: 3px; }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
   .dots .is-others { background: color-mix(in srgb, var(--tone) 40%, #ffffff); }
-  .day-panel { position: static; width: auto; height: auto; padding: 16px; }
+  .day-panel { position: static; width: auto; height: auto; }
+  .days { padding: 16px 16px 0; }
+  .entries { margin: 0 -16px; padding: 8px 16px; }
+  .summary { padding: 12px 16px 14px; }
 
   .months, .balance { gap: 12px; }
   .month-head > div { padding: 14px 12px; }

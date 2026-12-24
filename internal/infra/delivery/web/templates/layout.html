@@ -24,6 +24,20 @@
   <summary class="avatar" aria-label="Account: {{.Name}}">{{.Initial}}</summary>
   <div class="menu-panel">
     <p class="menu-title">Signed in as <strong>{{.Name}}</strong></p>
+    <section class="devices" aria-labelledby="devices-title">
+      <h2 id="devices-title">Active devices <span>{{len .Devices}} of {{.Limit}}</span></h2>
+      <ul>
+        {{range .Devices}}<li>
+          <div>
+            <strong>{{.Name}}</strong>
+            {{if .IsCurrent}}<b>This device</b>{{end}}
+            <span>Signed in: {{.SignedIn}}</span>
+            {{if .LastUsed}}<span>Last used: {{.LastUsed}}</span>{{end}}
+          </div>
+          {{if not .IsCurrent}}<form method="post" action="/devices/{{.ID}}/logout"><button class="round" type="submit" title="Sign out this device" aria-label="Sign out {{.Name}}, signed in {{.SignedIn}}">{{template "icon" "M10 5H5v14h5M10 12h10M16 8l4 4-4 4"}}</button></form>{{end}}
+        </li>{{end}}
+      </ul>
+    </section>
     <form method="post" action="/logout"><button class="menu-item" type="submit">Sign out</button></form>
   </div>
 </details>

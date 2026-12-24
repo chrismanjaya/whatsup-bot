@@ -8,7 +8,12 @@ import (
 	"whatsupbot/internal/util"
 )
 
-const sessionLifetime = 30 * 24 * time.Hour
+const (
+	sessionLifetime = 30 * 24 * time.Hour
+
+	// SessionLimit is how many devices a user can be signed in on at once.
+	SessionLimit = 3
+)
 
 type (
 	Login struct {
@@ -16,6 +21,12 @@ type (
 		loginTokenRepo LoginTokenRepository
 		webSessionRepo WebSessionRepository
 		now            func() time.Time
+	}
+
+	LoginInput struct {
+		LoginToken    string
+		Device        string // like "Chrome on Mac"
+		ReplacedToken string // the session the browser already had, if any: signing in again must not use up a second place
 	}
 
 	LoginResult struct {
@@ -33,16 +44,16 @@ func NewLogin(findLogin *FindLogin, loginTokenRepo LoginTokenRepository, webSess
 	}
 }
 
-// Execute spends a sign-in link and starts a session for its user.
-func (uc *Login) Execute(ctx context.Context, loginToken string) (*LoginResult, error) {
-	user, err := uc.findLogin.Execute(ctx, loginToken)
+// Execute spends a sign-in link and starts a session for its user. Past SessionLimit, the user's oldest sign-in ends.
+func (uc *Login) Execute(ctx context.Context, input LoginInput) (*LoginResult, error) {
+	user, err := uc.findLogin.Execute(ctx, input.LoginToken)
 	if err != nil {
 		return nil, err
 	}
 
 	// spend the link
 	now := uc.now()
-	ok, err := uc.loginTokenRepo.Use(ctx, hashToken(loginToken), now)
+	ok, err := uc.loginTokenRepo.Use(ctx, hashToken(input.LoginToken), now)
 	if err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "use login token failed", err)
 	}
@@ -57,11 +68,13 @@ func (uc *Login) Execute(ctx context.Context, loginToken string) (*LoginResult, 
 	}
 
 	expiresAt := now.Add(sessionLifetime)
-	if err := uc.webSessionRepo.Create(ctx, &domain.WebSession{
-		UserID:    user.ID,
-		TokenHash: hashToken(token),
-		ExpiresAt: expiresAt,
-	}); err != nil {
+	if err := uc.webSessionRepo.Start(ctx, &domain.WebSession{
+		UserID:     user.ID,
+		TokenHash:  hashToken(token),
+		ExpiresAt:  expiresAt,
+		Device:     input.Device,
+		LastUsedAt: now,
+	}, hashToken(input.ReplacedToken), SessionLimit); err != nil {
 		return nil, util.WrapStd(constant.ErrInternal, "save web session failed", err)
 	}
 

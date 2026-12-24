@@ -48,7 +48,7 @@ Clean Architecture in onion layers: **each layer imports only the layers closer 
 │   user (register, validate) · group (validate, open)                │
 │   space (read a group or Personal, change expenses, settle, on web) │
 │   category (pick one for an expense added on web)                   │
-│   websession (sign-in links, sessions)                              │
+│   websession (sign-in links, sessions, devices, sign-in notices)    │
 │   prediction (intent routing) · persona (Frankie) · render (replies)│
 ├─────────────────────────────────────────────────────────────────────┤
 │ internal/domain   Transaction, Category, User, Group, ParsedMessage │
@@ -142,7 +142,8 @@ The schema is created on startup (`internal/infra/storage/sqlite/const.go`, `CRE
 | `events` | History of every transaction and settlement change: `action` (`add`/`update`/`delete`/`restore`), `source` (`whatsapp`/`web`), `actor_id`, and `before`/`after` JSON snapshots |
 | `settlements` | A payment between members: `from_user_id`, `to_user_id`, `amount`, `settlement_date`, `recorded_by`, `message_id`. Never counted as an expense |
 | `login_tokens` | One-time sign-in links: `user_id`, `token_hash`, `expires_at` (10 minutes), `used_at` |
-| `web_sessions` | Signed-in browsers: `user_id`, `token_hash`, `expires_at` (30 days) |
+| `web_sessions` | Signed-in browsers, at most 3 per user: `user_id`, `token_hash`, `expires_at` (30 days), `device` (like `Chrome on Mac`), `last_used_at` |
+| `login_notices` | Website sign-ins the bot still has to tell the user about: `user_id`, `device`, `ended_devices`, `signed_in_at`. Deleted once sent |
 
 The repositories write the event in the same database transaction as the change, so an entry can't change without a record of it.
 
@@ -231,6 +232,10 @@ One-time setup:
 3. Set the `WEB_URL` secret to `https://app.example.com` and run the deploy workflow again.
 
 There are no passwords. `web` creates a sign-in link that works once, for 10 minutes. Opening it only shows a **Sign in** button, and the button spends the link, so a link preview can't use it up. The browser then keeps a session cookie for 30 days. Only hashes of both tokens are stored. In a group, the link goes to the sender in private, because whoever opens it is signed in as them.
+
+A user can be signed in on 3 devices. A fourth sign-in ends the one that signed in longest ago; signing in again on the same browser replaces its own session. The profile menu lists the active devices, and can sign out each one.
+
+The bot tells the user in private about every sign-in: the time, the device, and which device was signed out to make room. The website can't reach WhatsApp, so it saves a row in `login_notices` together with the session, and the bot looks for new rows every 5 seconds. A message that fails is tried again for 24 hours. The device name comes from what the browser says about itself, so it helps to recognize a sign-in but proves nothing.
 
 The website shows one space at a time:
 

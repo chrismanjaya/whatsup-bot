@@ -1,0 +1,7 @@
+🔐 *New sign-in to the website*
+Device: {{.Device}}
+Time: {{.Time}}
+{{if .EndedDevices}}
+You can be signed in on {{.Limit}} devices, so I signed out the oldest: {{.EndedDevices}}.
+{{end}}
+Not you? Send *web logout* to sign out everywhere.

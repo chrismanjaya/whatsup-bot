@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"whatsupbot/internal/constant"
+	websessionuc "whatsupbot/internal/usecase/websession"
 	"whatsupbot/internal/util"
 )
 
@@ -30,11 +31,16 @@ func (h *Handler) showLogin(w http.ResponseWriter, r *http.Request) {
 		UserName: user.Name,
 		Token:    token,
 		GroupID:  parseID(r.URL.Query().Get("group")),
+		Limit:    websessionuc.SessionLimit,
 	})
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
-	result, err := h.webService.Login(r.Context(), r.PostFormValue("token"))
+	result, err := h.webService.Login(r.Context(), websessionuc.LoginInput{
+		LoginToken:    r.PostFormValue("token"),
+		Device:        deviceName(r.UserAgent()),
+		ReplacedToken: h.sessionToken(r),
+	})
 	if err != nil {
 		renderLoginError(w, err)
 		return

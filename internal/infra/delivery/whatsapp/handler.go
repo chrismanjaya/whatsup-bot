@@ -36,9 +36,10 @@ type Handler struct {
 	queue          *chatQueue
 	groupNames     *groupNames
 	chatbotService *service.Chatbot
+	loginAnnouncer *service.LoginAnnouncer
 
-	// record batcher goroutine, started by Connect and drained by Disconnect
-	batcherWG sync.WaitGroup
+	// record batcher and login announcer goroutines, started by Connect and drained by Disconnect
+	workerWG sync.WaitGroup
 }
 
 // replyTarget is the incoming message a reaction or quoted reply points at.
@@ -54,12 +55,14 @@ type replyTarget struct {
 func NewHandler(
 	whatsapp *whatsapp_client.Client,
 	chatbotService *service.Chatbot,
+	loginAnnouncer *service.LoginAnnouncer,
 ) *Handler {
 	return &Handler{
 		whatsapp:       whatsapp,
 		queue:          newChatQueue(chatIdle),
 		groupNames:     newGroupNames(whatsapp),
 		chatbotService: chatbotService,
+		loginAnnouncer: loginAnnouncer,
 	}
 }
 
@@ -71,15 +74,17 @@ func (h *Handler) Register() {
 	h.whatsapp.Client().AddEventHandler(h.handleEvent)
 }
 
-// Connect connects to WhatsApp and starts the record batcher, which runs until ctx is cancelled.
+// Connect connects to WhatsApp and starts the record batcher and the login announcer, which run until ctx is cancelled.
 func (h *Handler) Connect(ctx context.Context) error {
 	if err := h.whatsapp.Connect(ctx); err != nil {
 		return err
 	}
 
-	h.batcherWG.Add(1)
+	h.workerWG.Go(func() { h.loginAnnouncer.Run(ctx, h.sendPrivate) })
+
+	h.workerWG.Add(1)
 	go func() {
-		defer h.batcherWG.Done()
+		defer h.workerWG.Done()
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("panic", "where", "record batcher", "panic", r, "stack", string(debug.Stack()))
@@ -91,9 +96,9 @@ func (h *Handler) Connect(ctx context.Context) error {
 	return nil
 }
 
-// Disconnect waits for the record batcher to stop (cancel Connect's ctx first), then disconnects.
+// Disconnect waits for the goroutines of Connect to stop (cancel Connect's ctx first), then disconnects.
 func (h *Handler) Disconnect() {
-	h.batcherWG.Wait()
+	h.workerWG.Wait()
 	h.whatsapp.Disconnect()
 }
 
@@ -326,6 +331,19 @@ func (h *Handler) send(ctx context.Context, target replyTarget, reply render.Rep
 			util.LogError("update settlement message id failed", err, "chat_jid", target.chat.String())
 		}
 	}
+}
+
+// sendPrivate sends a user a message that answers nothing they sent.
+func (h *Handler) sendPrivate(ctx context.Context, jid, text string) error {
+	target, err := types.ParseJID(jid)
+	if err != nil {
+		return util.Wrap(err, "parse user jid failed")
+	}
+
+	if _, err := h.whatsapp.Client().SendMessage(ctx, target, &waE2E.Message{Conversation: proto.String(text)}); err != nil {
+		return util.Wrap(err, "send private message failed")
+	}
+	return nil
 }
 
 func quotedMessage(text string, quoted replyTarget) *waE2E.Message {

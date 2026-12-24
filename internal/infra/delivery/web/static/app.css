@@ -113,6 +113,18 @@ svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-l
 .menu-item:hover { background: var(--hover); }
 .menu-item[aria-current] { background: var(--tonal); color: var(--on-tonal); }
 
+/* where the user is signed in, in the account menu */
+.account .menu-panel { width: 300px; max-height: 80vh; }
+.devices { margin: 4px 0; padding: 8px 0; border: solid var(--rule); border-width: 1px 0; }
+.devices h2 { padding: 4px 12px; font-size: 14px; font-weight: 500; display: flex; justify-content: space-between; }
+.devices h2 span { color: var(--muted); font-weight: 400; }
+.devices ul { margin: 0; padding: 0; list-style: none; }
+.devices li { padding: 8px 4px 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.devices strong { font-weight: 500; }
+.devices li span { color: var(--muted); font-size: 13px; line-height: 18px; display: block; }
+.devices b { margin-left: 4px; padding: 2px 8px; border-radius: 10px; background: var(--tonal); color: var(--on-tonal); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.devices button { border: 0; background: transparent; cursor: pointer; }
+
 /* pages */
 .center { flex: 1; padding: 24px 16px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
 .card { width: 100%; max-width: 420px; padding: 32px; border-radius: 24px; background: var(--surface); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-wrap: anywhere; }

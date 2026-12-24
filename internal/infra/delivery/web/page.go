@@ -36,12 +36,15 @@ type (
 	userData struct {
 		Name    string
 		Initial string
+		Devices []deviceData // where the user is signed in, this device first
+		Limit   int          // how many devices that can be
 	}
 
 	loginData struct {
 		UserName string
 		Token    string
 		GroupID  int64 // 0 when the link was asked for in a private chat
+		Limit    int   // how many devices can be signed in
 	}
 
 	messageData struct {

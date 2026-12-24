@@ -475,6 +475,10 @@ func (n notice) addTo(s state) string {
 
 // newNotice reads the notice in the address. It returns nil when there is none, or when it isn't about an entry of the reader.
 func (h *Handler) newNotice(ctx context.Context, req *spaceRequest, values url.Values) *noticeData {
+	if values.Get(paramNotice) == noticeDeviceOut {
+		return &noticeData{Text: "Device signed out"}
+	}
+
 	id := parseID(values.Get(paramNoticeID))
 	if id == 0 {
 		return nil

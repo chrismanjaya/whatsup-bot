@@ -8,6 +8,9 @@ import (
 	"whatsupbot/internal/util"
 )
 
+// touchInterval keeps browsing from writing to the database on every page.
+const touchInterval = 5 * time.Minute
+
 type Authenticate struct {
 	webSessionRepo WebSessionRepository
 	userRepo       UserRepository
@@ -33,7 +36,8 @@ func (uc *Authenticate) Execute(ctx context.Context, token string) (*domain.User
 		return nil, util.WrapStd(constant.ErrInternal, "find web session failed", err)
 	}
 
-	if session == nil || !uc.now().Before(session.ExpiresAt) {
+	now := uc.now()
+	if session == nil || !now.Before(session.ExpiresAt) {
 		return nil, util.Wrap(constant.ErrInvalidSession, "web session unknown or expired")
 	}
 
@@ -44,6 +48,13 @@ func (uc *Authenticate) Execute(ctx context.Context, token string) (*domain.User
 
 	if user == nil {
 		return nil, util.Wrap(constant.ErrInvalidSession, "web session user not found")
+	}
+
+	// only shown in the device list, so failing to save it must not lock the user out
+	if now.Sub(session.LastUsedAt) >= touchInterval {
+		if err := uc.webSessionRepo.Touch(ctx, session.ID, now); err != nil {
+			util.LogError("touch web session failed", err)
+		}
 	}
 
 	return user, nil

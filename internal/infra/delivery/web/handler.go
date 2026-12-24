@@ -53,6 +53,7 @@ func NewHandler(cfg Config, webService *service.Web) *Handler {
 	mux.HandleFunc("GET /login/{token}", limiter.wrap(h.showLogin))
 	mux.HandleFunc("POST /login", limiter.wrap(h.login))
 	mux.HandleFunc("POST /logout", h.logout)
+	mux.HandleFunc("POST /devices/{id}/logout", h.signedIn(h.logoutDevice))
 	mux.HandleFunc("GET /{$}", h.signedIn(h.home))
 	mux.HandleFunc("GET /groups/{id}", h.signedIn(h.group))
 	mux.Handle("GET /groups/{id}/{view}", compress(h.signedIn(h.group)))

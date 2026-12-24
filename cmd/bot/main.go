@@ -44,6 +44,6 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	<-sigChan
 
-	// stop the record batcher before the deferred Disconnect waits for it
+	// stop the background work before the deferred Disconnect waits for it
 	cancel()
 }

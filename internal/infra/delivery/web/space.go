@@ -8,6 +8,7 @@ import (
 
 	"whatsupbot/internal/constant"
 	"whatsupbot/internal/domain"
+	websessionuc "whatsupbot/internal/usecase/websession"
 	"whatsupbot/internal/util"
 )
 
@@ -109,7 +110,14 @@ func (h *Handler) space(w http.ResponseWriter, r *http.Request, user *domain.Use
 		return
 	}
 
+	devices, err := h.webService.ListDevices(r.Context(), user, h.sessionToken(r))
+	if err != nil {
+		h.renderSpaceError(w, view, err)
+		return
+	}
+
 	data := newSpaceData(user, group, result.Groups, view, req.state, req.today)
+	data.User.Devices = newDevicesData(devices, req.today)
 	data.Filter = req.filter
 	data.Content = content
 	data.Notice = h.newNotice(r.Context(), &req, r.URL.Query())
@@ -284,5 +292,5 @@ func groupName(group *domain.Group) string {
 }
 
 func newUserData(user *domain.User) userData {
-	return userData{Name: user.Name, Initial: initialOf(user.Name)}
+	return userData{Name: user.Name, Initial: initialOf(user.Name), Limit: websessionuc.SessionLimit}
 }

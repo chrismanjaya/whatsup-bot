@@ -17,6 +17,7 @@ const (
 	paramDate         = "date"
 	paramHideMember   = "hide_member"
 	paramHideCategory = "hide_category"
+	paramOnlyCategory = "only_category"
 	paramSearch       = "q"
 	paramBefore       = "before"
 	paramView         = "view" // the page an expense was opened from
@@ -35,6 +36,7 @@ type state struct {
 	HasDay           bool
 	HiddenMembers    []int64
 	HiddenCategories []string
+	OnlyCategories   []string // when set, every other category is hidden, also one that another month brings
 	Search           string
 }
 
@@ -54,11 +56,9 @@ func parseState(groupID int64, view string, values url.Values, today time.Time) 
 			s.HiddenMembers = append(s.HiddenMembers, id)
 		}
 	}
-	for _, value := range values[paramHideCategory] {
-		isKnown := value == categorySettlement || domain.Category(value).Valid()
-		if isKnown && !slices.Contains(s.HiddenCategories, value) {
-			s.HiddenCategories = append(s.HiddenCategories, value)
-		}
+	s.OnlyCategories = knownCategories(values[paramOnlyCategory])
+	if len(s.OnlyCategories) == 0 {
+		s.HiddenCategories = knownCategories(values[paramHideCategory])
 	}
 
 	s.Search = strings.TrimSpace(values.Get(paramSearch))
@@ -66,6 +66,18 @@ func parseState(groupID int64, view string, values url.Values, today time.Time) 
 		s.Search = string([]rune(s.Search)[:maxSearchRunes])
 	}
 	return s
+}
+
+// knownCategories drops what is no category, and repeats.
+func knownCategories(values []string) []string {
+	var known []string
+	for _, value := range values {
+		isKnown := value == categorySettlement || domain.Category(value).Valid()
+		if isKnown && !slices.Contains(known, value) {
+			known = append(known, value)
+		}
+	}
+	return known
 }
 
 func isInRange(date time.Time) bool {
@@ -84,6 +96,9 @@ func (s state) values() url.Values {
 	}
 	for _, category := range s.HiddenCategories {
 		values.Add(paramHideCategory, category)
+	}
+	for _, category := range s.OnlyCategories {
+		values.Add(paramOnlyCategory, category)
 	}
 	if s.Search != "" {
 		values.Set(paramSearch, s.Search)
@@ -133,17 +148,42 @@ func (s state) withMemberToggled(id int64) state {
 }
 
 func (s state) withCategoryToggled(category string) state {
-	s.HiddenCategories = toggled(s.HiddenCategories, category)
+	if len(s.OnlyCategories) > 0 {
+		s.OnlyCategories = toggled(s.OnlyCategories, category) // without the last one, all of them show again
+	} else {
+		s.HiddenCategories = toggled(s.HiddenCategories, category)
+	}
 	return s
 }
 
+// withCategories shows only these; none given means all of them.
+func (s state) withCategories(categories ...string) state {
+	s.HiddenCategories, s.OnlyCategories = nil, categories
+	return s
+}
+
+func (s state) withHiddenMembers(ids []int64) state {
+	s.HiddenMembers = ids
+	return s
+}
+
+func (s state) isCategoryHidden(category string) bool {
+	if len(s.OnlyCategories) > 0 {
+		return !slices.Contains(s.OnlyCategories, category)
+	}
+	return slices.Contains(s.HiddenCategories, category)
+}
+
 func (s state) withoutFilter() state {
-	s.HiddenMembers, s.HiddenCategories, s.Search = nil, nil, ""
+	s.HiddenMembers, s.HiddenCategories, s.OnlyCategories, s.Search = nil, nil, nil, ""
 	return s
 }
 
 func (s state) filterCount() int {
 	count := len(s.HiddenMembers) + len(s.HiddenCategories)
+	if len(s.OnlyCategories) > 0 {
+		count++
+	}
 	if s.Search != "" {
 		count++
 	}

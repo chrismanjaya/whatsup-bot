@@ -70,16 +70,18 @@
 {{if .Members}}
 <section class="checks" aria-label="Members">
   <h2>Members</h2>
-  {{range .Members}}<a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box person-{{.Person.Color}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{end}}
+  {{range .Members}}<div class="check-row"><a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box person-{{.Person.Color}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{template "only" .}}</div>{{end}}
 </section>
 {{end}}
 {{if .Categories}}
 <section class="checks" aria-label="Categories">
   <h2>Categories</h2>
-  {{range .Categories}}<a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box tone-{{.Tone}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{end}}
+  {{range .Categories}}<div class="check-row"><a class="check keeps-day" href="{{.URL}}" aria-label="{{if .IsHidden}}Show{{else}}Hide{{end}} {{.Label}}"><span class="box tone-{{.Tone}}{{if .IsHidden}} is-off{{end}}">{{template "tick"}}</span>{{.Label}}</a>{{template "only" .}}</div>{{end}}
 </section>
 {{end}}
 {{if .Count}}<a class="text-button keeps-day" href="{{.ClearURL}}">Show all</a>{{end}}
 {{end}}
 
 {{define "tick"}}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{end}}
+
+{{define "only"}}{{if .OnlyURL}}<a class="only keeps-day" href="{{.OnlyURL}}" data-key="{{.Label}}" aria-label="{{if .IsOnly}}Show all again{{else}}Show only {{.Label}}{{end}}">{{if .IsOnly}}All{{else}}Only{{end}}</a>{{end}}{{end}}

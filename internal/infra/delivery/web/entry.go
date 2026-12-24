@@ -88,7 +88,11 @@ func (p people) object(userID int64) string {
 
 // payment says who paid whom.
 func (p people) payment(settlement *domain.Settlement) string {
-	return p.find(settlement.FromUserID).Name + " paid " + p.object(settlement.ToUserID)
+	return p.paid(settlement.FromUserID, settlement.ToUserID)
+}
+
+func (p people) paid(fromUserID, toUserID int64) string {
+	return p.find(fromUserID).Name + " paid " + p.object(toUserID)
 }
 
 // newEntries lists the expenses and settlements that pass the filter, newest first.
@@ -179,7 +183,7 @@ func amountToneOf(kind domain.TransactionType) string {
 }
 
 func (s state) isShowing(e entry) bool {
-	if slices.Contains(s.HiddenMembers, e.PayerID) || slices.Contains(s.HiddenCategories, e.Category) {
+	if slices.Contains(s.HiddenMembers, e.PayerID) || s.isCategoryHidden(e.Category) {
 		return false
 	}
 	return s.Search == "" || strings.Contains(strings.ToLower(e.Text+" "+e.Look.Label), strings.ToLower(s.Search))

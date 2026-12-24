@@ -197,6 +197,10 @@ func TestFilter(t *testing.T) {
 		{"hide a member", "hide_member=2", []string{food, "Rp1.000", "Show all"}, []string{train, payment}},
 		{"hide a category", "hide_category=food", []string{train, payment, "Show Food"}, []string{food}},
 		{"hide settlements", "hide_category=settlement", []string{food, train}, []string{payment}},
+		{"only one category", "only_category=food", []string{food, "Show Transport", "Show all again", "Show all<"}, []string{train, payment}},
+		{"only wins over hidden", "only_category=food&hide_category=food", []string{food}, []string{train, payment}},
+		{"only a category of another month", "only_category=gift", []string{"Nothing matches the filter", "Hide Gift"}, []string{food, train, payment}},
+		{"only nonsense is ignored", "only_category=nope", []string{food, train, payment}, []string{"Show all<", "nope"}},
 		{"search ignores case", "q=nasi", []string{food, `value="nasi"`}, []string{train, payment}},
 		{"search a category", "q=transport", []string{train}, []string{food}},
 		{"nothing left", "q=zzz", []string{"Nothing matches the filter"}, []string{food, train, payment}},
@@ -214,6 +218,36 @@ func TestFilter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFilterOnly(t *testing.T) {
+	today := parseDay("2026-12-22")
+	s := parseState(trip, viewCalendar, url.Values{"hide_category": {"tax"}}, today)
+
+	// one category, then another next to it, then back to all
+	s = s.withCategories("food")
+	if s.isCategoryHidden("food") || !s.isCategoryHidden("transport") || !s.isCategoryHidden("tax") {
+		t.Fatalf("only food: %+v", s)
+	}
+	s = s.withCategoryToggled("transport")
+	if s.isCategoryHidden("food") || s.isCategoryHidden("transport") || !s.isCategoryHidden("tax") {
+		t.Fatalf("food and transport: %+v", s)
+	}
+	if next := s.withMonth(1); parseState(trip, viewCalendar, next.values(), today).isCategoryHidden("transport") {
+		t.Fatal("the next month forgot the filter")
+	}
+	s = s.withCategoryToggled("food").withCategoryToggled("transport")
+	if s.isCategoryHidden("food") || s.isCategoryHidden("tax") || s.filterCount() != 0 {
+		t.Fatalf("none left: %+v", s)
+	}
+
+	// the same for a member, by hiding the others
+	w := newSite(t)
+	w.spend(alice, trip, "2026-12-01", "hotel", 1000, domain.CategoryHousing)
+	a := w.signIn(alice, 0)
+	target := w.url + spacePath(trip, viewTransactions)
+	expect(t, "members", 200, 200, a.open(target), `hide_member=2" data-key="Alice (You)" aria-label="Show only Alice (You)"`)
+	expect(t, "only alice", 200, 200, a.open(target+"?hide_member=2"), `data-key="Alice (You)" aria-label="Show all again"`, `aria-label="Show only &lt;b&gt;Bob`)
 }
 
 func TestCalendar(t *testing.T) {
@@ -278,7 +312,7 @@ func TestHistory(t *testing.T) {
 	body := s.signIn(alice, 0).open(s.url + spacePath(trip, viewHistory))
 	expect(t, "history", http.StatusOK, http.StatusOK, body,
 		"added", "updated", "deleted", "Amount changed from Rp1.000 to Rp2.500", "Category changed from Other to Food",
-		"to you</strong>", "Rp700, Sun, 6 Dec", "Rp2.500, Food, Sat, 5 Dec")
+		"paid you</strong>", "Rp700, Sun, 6 Dec", "Rp2.500, Food, Sat, 5 Dec")
 
 	// older changes are one link away, with none lost or shown twice
 	for i := range 120 {
@@ -328,4 +362,31 @@ func TestCompression(t *testing.T) {
 	if resp.Header.Get("Content-Encoding") != "gzip" || resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("headers = %v", resp.Header)
 	}
+}
+
+func TestSettleUpStandsOut(t *testing.T) {
+	s := newSite(t)
+	s.settle(trip, alice, bob, "2026-12-05", 700)
+	for i := range 6 {
+		s.spend(alice, trip, "2026-12-05", fmt.Sprintf("item-%d", i), 1000, domain.CategoryFood)
+	}
+	s.spend(alice, trip, "2026-12-06", "kopi", 1000, domain.CategoryFood)
+	a := s.signIn(alice, 0)
+
+	// the day is outlined, and the settlement shows although four newer expenses fill the cell
+	target := s.url + spacePath(trip, viewCalendar) + "?date=2026-12-05"
+	body := a.open(target)
+	expect(t, "calendar", 200, 200, body, `chip is-plain is-settlement" title="You paid &lt;b&gt;Bob`, "4 more")
+	if got := strings.Count(body, "has-settlement"); got != 1 {
+		t.Fatalf("%d days outlined, want 1", got)
+	}
+	expectNone(t, "hidden", a.open(target+"&hide_category=settlement"), "has-settlement", "is-settlement")
+
+	// history words it apart from an expense
+	page := s.url + "/groups/2/settlements"
+	status, _, _ := a.post(page, paymentFor("2", "1", "5000", "2026-12-20"))
+	expect(t, "record", status, 200, "")
+	status, _, _ = a.post(page+"/2/delete", nil)
+	expect(t, "delete", status, 200, "")
+	expect(t, "history", 200, 200, a.open(s.url+"/groups/2/history"), "action-settle", "recorded a settle-up:", "action-delete", "deleted a settle-up:", "&lt;b&gt;Bob&lt;/b&gt; paid you")
 }

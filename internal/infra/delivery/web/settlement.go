@@ -22,9 +22,11 @@ const (
 )
 
 type (
-	// settlementData is the form to record or change a payment, or its details when someone else recorded it.
+	// settlementData is the form to record or change a payment, or its details.
 	settlementData struct {
 		formData
+		detailsData
+		IsDetails bool
 
 		// new: between the reader and one of the others
 		IsReceived bool
@@ -54,6 +56,7 @@ func (h *Handler) handleSettlements(mux *http.ServeMux) {
 		{http.MethodGet, "/new", h.newSettlement},
 		{http.MethodPost, "", h.addSettlement},
 		{http.MethodGet, "/{entry}", h.showSettlement},
+		{http.MethodGet, "/{entry}/edit", h.editSettlement},
 		{http.MethodPost, "/{entry}", h.updateSettlement},
 		{http.MethodPost, "/{entry}/delete", h.deleteSettlement},
 		{http.MethodPost, "/{entry}/restore", h.restoreSettlement},
@@ -126,7 +129,29 @@ func (h *Handler) addSettlement(w http.ResponseWriter, r *entryRequest) {
 	renderSettlementForm(w, data, form, err)
 }
 
+// showSettlement shows the details of a payment to any member.
 func (h *Handler) showSettlement(w http.ResponseWriter, r *entryRequest) {
+	result, err := h.webService.FindSettlement(r.Context(), r.user, r.group, r.id)
+	if err != nil {
+		renderEntryError(w, err)
+		return
+	}
+
+	data, settlement := h.savedSettlementData(r, result), result.Settlement
+	data.IsDetails = true
+	data.Title = data.Payment
+	data.Amount = groupDigits(settlement.Amount)
+	data.DayText = dayLabel(settlement.SettlementDate, h.now())
+	if result.IsOwner {
+		data.EditURL = r.state.settlementURL(entryPath(r.id) + "/edit")
+		data.DeleteAction = r.state.settlementURL(entryPath(r.id) + "/delete")
+	} else {
+		data.Recorder = people{reader: r.user, members: result.Members}.find(settlement.RecordedBy).Name
+	}
+	render(w, http.StatusOK, pageSettlement, data)
+}
+
+func (h *Handler) editSettlement(w http.ResponseWriter, r *entryRequest) {
 	data, settlement, ok := h.editSettlementForm(w, r)
 	if !ok {
 		return
@@ -141,10 +166,6 @@ func (h *Handler) updateSettlement(w http.ResponseWriter, r *entryRequest) {
 	err := h.webService.UpdateSettlement(r.Context(), r.user, r.group, r.id, amount, form.Date, h.now())
 	if err == nil {
 		h.done(w, r, r.state.withDay(form.Date), notice{Kind: noticePaymentSaved, ID: r.id})
-		return
-	}
-	if errors.Is(err, constant.ErrNotTransactionOwner) {
-		renderEntryError(w, err)
 		return
 	}
 	if data, _, ok := h.editSettlementForm(w, r); ok {
@@ -197,28 +218,30 @@ func (h *Handler) newSettlementForm(r *entryRequest, balance *settlementuc.Balan
 	return data, len(data.Members) > 0
 }
 
-// editSettlementForm answers the request itself, and reports false, when the settlement can't be shown.
+// editSettlementForm answers the request itself, and reports false, when the reader can't change the settlement.
 func (h *Handler) editSettlementForm(w http.ResponseWriter, r *entryRequest) (settlementData, *domain.Settlement, bool) {
 	result, err := h.webService.FindSettlement(r.Context(), r.user, r.group, r.id)
+	if err == nil && !result.IsOwner {
+		err = constant.ErrNotTransactionOwner
+	}
 	if err != nil {
 		renderEntryError(w, err)
 		return settlementData{}, nil, false
 	}
 
+	data := h.savedSettlementData(r, result)
+	data.Title = "Edit payment"
+	data.Action = r.state.settlementURL(entryPath(r.id))
+	return data, result.Settlement, true
+}
+
+// savedSettlementData says who paid whom.
+func (h *Handler) savedSettlementData(r *entryRequest, result *spaceuc.SettlementResult) settlementData {
 	settlement, p := result.Settlement, people{reader: r.user, members: result.Members}
 	data := h.newSettlementData(r)
 	data.Payment = p.payment(settlement)
 	data.Payer, data.Receiver = p.find(settlement.FromUserID).Name, p.find(settlement.ToUserID).Name
-	data.DayText = dayLabel(settlement.SettlementDate, h.now())
-	if !result.IsOwner {
-		data.Title = data.Payment
-		data.Recorder = p.find(settlement.RecordedBy).Name
-		return data, settlement, true
-	}
-	data.Title = "Edit payment"
-	data.Action = r.state.settlementURL(entryPath(r.id))
-	data.DeleteAction = r.state.settlementURL(entryPath(r.id) + "/delete")
-	return data, settlement, true
+	return data
 }
 
 func (h *Handler) newSettlementData(r *entryRequest) settlementData {

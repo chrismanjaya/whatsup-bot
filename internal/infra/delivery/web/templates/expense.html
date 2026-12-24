@@ -3,19 +3,20 @@
 {{define "body"}}
 <main class="center">
   <section class="sheet" aria-labelledby="sheet-title">
-    {{template "sheet-head" .}}
     {{with .Entry}}
+    {{template "details-head" $}}
     <p class="sheet-amount{{with .AmountTone}} {{.}}{{end}}">{{.AmountIDR}}{{if .ShareText}}<small class="{{if .IsLent}}gain{{else}}owe{{end}}">{{.ShareText}}</small>{{end}}</p>
     <dl class="sums">
-      <div><dt>Paid by</dt><dd>{{.Payer.Name}}</dd></div>
+      {{if $.HasType}}<div><dt>Type</dt><dd>{{if .IsIncome}}Income{{else}}Expense{{end}}</dd></div>{{else}}<div><dt>Paid by</dt><dd>{{.Payer.Name}}</dd></div>{{end}}
       <div><dt>Category</dt><dd>{{.Look.Label}}</dd></div>
       <div><dt>Date</dt><dd>{{$.DayText}}</dd></div>
-      <div><dt>Group</dt><dd>{{$.Name}}</dd></div>
+      {{if not $.HasType}}<div><dt>Group</dt><dd>{{$.Name}}</dd></div>{{end}}
     </dl>
-    <p class="note">Only {{.Payer.Name}} can change this expense.</p>
+    {{if not $.IsOwner}}<p class="note">Only {{.Payer.Name}} can change this expense.</p>{{end}}
     {{else}}
+    {{template "sheet-head" .}}
     <p class="note">{{.Note}}</p>
-    <form method="post" action="{{.Action}}">
+    <form method="post" action="{{.Action}}"{{if not .IsNew}} data-edits{{end}}>
       <p class="field-error" id="form-error" role="alert">{{.Error}}</p>
       {{if .HasType}}<fieldset class="line pills">{{template "icon" "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"}}<legend class="hidden-label">Type</legend>
         <label><input type="radio" name="type" value="DB"{{if not .IsIncome}} checked{{end}}><span>Expense</span></label>

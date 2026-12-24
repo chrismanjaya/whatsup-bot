@@ -3,8 +3,8 @@
 {{define "body"}}
 <main class="center">
   <section class="sheet" aria-labelledby="sheet-title">
-    {{template "sheet-head" .}}
-    {{if .Recorder}}
+    {{if .IsDetails}}
+    {{template "details-head" .}}
     <p class="sheet-amount">Rp{{.Amount}}</p>
     <dl class="sums">
       <div><dt>From</dt><dd>{{.Payer}}</dd></div>
@@ -12,10 +12,11 @@
       <div><dt>Date</dt><dd>{{.DayText}}</dd></div>
       <div><dt>Group</dt><dd>{{.Name}}</dd></div>
     </dl>
-    <p class="note">Only {{.Recorder}} can change this payment.</p>
+    {{if .Recorder}}<p class="note">Only {{.Recorder}} can change this payment.</p>{{end}}
     {{else}}
+    {{template "sheet-head" .}}
     <p class="note">{{.Note}}</p>
-    <form method="post" action="{{.Action}}">
+    <form method="post" action="{{.Action}}"{{if not .IsNew}} data-edits{{end}}>
       <p class="field-error" id="form-error" role="alert">{{.Error}}</p>
       {{template "amount-field" .}}
       {{if .IsNew}}

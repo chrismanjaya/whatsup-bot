@@ -27,6 +27,8 @@ const (
 	fieldText        = "text"
 	fieldMore        = "more" // open the full form instead of saving
 
+	paramCopy = "copy" // the expense that a new one starts from
+
 	amountError = "Enter an amount up to Rp10 billion, like 45.000 or 45rb."
 	futureError = "The date can't be in the future."
 
@@ -54,27 +56,35 @@ type (
 		IsNew    bool
 		CloseURL string
 
-		Action       string
-		SubmitText   string
-		DeleteAction string // empty when there is nothing to delete
-		Error        string
-		ErrorField   string
-		Amount       string
-		Date         string
-		MinDate      string // may be empty
-		MaxDate      string
+		Action     string
+		SubmitText string
+		Error      string
+		ErrorField string
+		Amount     string
+		Date       string
+		MinDate    string // may be empty
+		MaxDate    string
 	}
 
-	// expenseData is the form to add or change an expense, or its details when it is someone else's.
+	// detailsData is what can be done with an entry that is shown. An empty address hides its button.
+	detailsData struct {
+		EditURL      string
+		DeleteAction string
+		CopyURL      string // opens the form for a new one, filled in the same
+	}
+
+	// expenseData is the form to add or change an expense, or its details.
 	expenseData struct {
 		formData
+		detailsData
 		HasType     bool // the personal space: choose between expense and income
 		IsIncome    bool
 		Description string
 		Category    string
 		Categories  []categoryOption
 
-		Entry   *entry // someone else's expense, which can't be changed
+		Entry   *entry // set: show it, without a form
+		IsOwner bool
 		DayText string
 	}
 
@@ -94,6 +104,7 @@ func (h *Handler) handleExpenses(mux *http.ServeMux) {
 		{http.MethodPost, "", h.addExpense},
 		{http.MethodPost, "/quick", h.quickAddExpense},
 		{http.MethodGet, "/{entry}", h.showExpense},
+		{http.MethodGet, "/{entry}/edit", h.editExpense},
 		{http.MethodPost, "/{entry}", h.updateExpense},
 		{http.MethodPost, "/{entry}/move", h.moveExpense},
 		{http.MethodPost, "/{entry}/delete", h.deleteExpense},
@@ -142,8 +153,20 @@ func (h *Handler) inSpace(isGroup bool, next entryHandler) userHandler {
 	}
 }
 
+// newExpense shows an empty form, or one filled in like the expense in the address. Nothing is saved yet.
 func (h *Handler) newExpense(w http.ResponseWriter, r *entryRequest) {
 	data := h.newExpenseForm(r)
+	if value := r.URL.Query().Get(paramCopy); value != "" {
+		result, err := h.webService.FindExpense(r.Context(), r.user, r.group, parseID(value))
+		if err != nil {
+			renderEntryError(w, err)
+			return
+		}
+		data.fillFrom(result.Expense)
+		render(w, http.StatusOK, pageExpense, data)
+		return
+	}
+
 	data.Date = isoDay(r.state.Date)
 	if !r.state.HasDay || data.Date > data.MaxDate {
 		data.Date = data.MaxDate
@@ -186,6 +209,7 @@ func (h *Handler) saveNew(w http.ResponseWriter, r *entryRequest, form expenseFo
 	h.done(w, r, r.state.withoutFilter().withDay(startOfDay(added.TransactionDate)), notice{Kind: noticeAdded, ID: added.ID})
 }
 
+// showExpense shows the details of an expense to anyone in its space.
 func (h *Handler) showExpense(w http.ResponseWriter, r *entryRequest) {
 	result, err := h.webService.FindExpense(r.Context(), r.user, r.group, r.id)
 	if err != nil {
@@ -194,24 +218,33 @@ func (h *Handler) showExpense(w http.ResponseWriter, r *entryRequest) {
 	}
 
 	expense := result.Expense
-	if !result.IsOwner {
-		e := newExpenseEntry(expense, people{reader: r.user, members: result.Members}, r.state)
-		data := h.newExpenseData(r)
-		data.Title = expense.Description
-		data.Entry = &e
-		data.DayText = dayLabel(expense.TransactionDate, h.now())
-		render(w, http.StatusOK, pageExpense, data)
+	e := newExpenseEntry(expense, people{reader: r.user, members: result.Members}, r.state)
+	data := h.newExpenseData(r)
+	data.Title = expense.Description
+	data.Entry = &e
+	data.IsOwner = result.IsOwner
+	data.IsIncome = e.IsIncome
+	data.DayText = dayLabel(expense.TransactionDate, h.now())
+	data.CopyURL = r.state.expenseURL("/new") + "&" + url.Values{paramCopy: {strconv.FormatInt(r.id, 10)}}.Encode()
+	if result.IsOwner {
+		data.EditURL = r.state.expenseURL(entryPath(r.id) + "/edit")
+		data.DeleteAction = r.state.expenseURL(entryPath(r.id) + "/delete")
+	}
+	render(w, http.StatusOK, pageExpense, data)
+}
+
+func (h *Handler) editExpense(w http.ResponseWriter, r *entryRequest) {
+	result, err := h.webService.FindExpense(r.Context(), r.user, r.group, r.id)
+	if err == nil && !result.IsOwner {
+		err = constant.ErrNotTransactionOwner
+	}
+	if err != nil {
+		renderEntryError(w, err)
 		return
 	}
 
 	data := h.editExpenseForm(r)
-	data.Description = expense.Description
-	data.Category = lookupCategory(expense.Category).String()
-	data.IsIncome = expense.Type == domain.Income
-	data.Date = isoDay(expense.TransactionDate)
-	if expense.Amount > 0 {
-		data.Amount = groupDigits(expense.Amount)
-	}
+	data.fillFrom(result.Expense)
 	render(w, http.StatusOK, pageExpense, data)
 }
 
@@ -294,7 +327,6 @@ func (h *Handler) editExpenseForm(r *entryRequest) expenseData {
 	data := h.newExpenseData(r)
 	data.Title = "Edit " + r.state.noun()
 	data.Action = r.state.expenseURL(entryPath(r.id))
-	data.DeleteAction = r.state.expenseURL(entryPath(r.id) + "/delete")
 	data.Categories = categoryOptions
 	return data
 }
@@ -347,6 +379,17 @@ func renderExpenseForm(w http.ResponseWriter, data expenseData, form expenseForm
 
 	data.fill(form)
 	render(w, http.StatusUnprocessableEntity, pageExpense, data)
+}
+
+// fillFrom shows a saved expense.
+func (d *expenseData) fillFrom(expense spaceuc.Expense) {
+	d.Description = expense.Description
+	d.Category = lookupCategory(expense.Category).String()
+	d.IsIncome = expense.Type == domain.Income
+	d.Date = isoDay(expense.TransactionDate)
+	if expense.Amount > 0 {
+		d.Amount = groupDigits(expense.Amount)
+	}
 }
 
 // fill shows what was typed.

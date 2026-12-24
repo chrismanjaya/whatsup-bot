@@ -77,7 +77,7 @@ func TestSettleUp(t *testing.T) {
 	expect(t, "list", 200, 200, body, `id="settlement-1"`, "/groups/2/settlements/1?", "Rp300.000</strong> spent, 1 expense")
 
 	// edit: saving without a change leaves no trace in history
-	expect(t, "edit form", 200, 200, b.open(page+"/1"), "Edit payment", "You paid Alice", `value="100.000"`, `value="2026-12-21"`)
+	expect(t, "edit form", 200, 200, b.open(page+"/1/edit"), "Edit payment", "You paid Alice", `value="100.000"`, `value="2026-12-21"`)
 	b.post(page+"/1", url.Values{"amount": {"100000"}, "date": {"2026-12-21"}})
 	if got := s.countEvents(domain.EventActionUpdate); got != 0 {
 		t.Fatalf("%d updates in history, want 0", got)
@@ -133,6 +133,8 @@ func TestOnlyTheRecorderChangesASettlement(t *testing.T) {
 			status, _, _ := tt.who.post(fmt.Sprintf("%s%s/settlements/%d%s", s.url, tt.space, tt.id, action), paymentFor("1", "", "1000", "2026-12-01"))
 			expect(t, tt.name+action, status, tt.want, "")
 		}
+		status, _, _ := tt.who.get(fmt.Sprintf("%s%s/settlements/%d/edit", s.url, tt.space, tt.id))
+		expect(t, tt.name+" editing", status, tt.want, "")
 		if tt.want != http.StatusForbidden {
 			status, _, _ := tt.who.get(fmt.Sprintf("%s%s/settlements/%d", s.url, tt.space, tt.id))
 			expect(t, tt.name+" reading", status, tt.want, "")
@@ -157,7 +159,10 @@ func TestOnlyTheRecorderChangesASettlement(t *testing.T) {
 	// the other side can look, without a form
 	body := b.open(fmt.Sprintf("%s/groups/2/settlements/%d", s.url, paid))
 	expect(t, "details", 200, 200, body, "You paid Alice", "Rp50.000", "Only Alice can change")
-	expectNone(t, "details", body, `name="amount"`, "/delete")
+	expectNone(t, "details", body, `name="amount"`, "/delete", "/edit")
+	body = s.signIn(alice, 0).open(fmt.Sprintf("%s/groups/2/settlements/%d", s.url, paid))
+	expect(t, "own details", 200, 200, body, "Rp50.000", "/delete?", "/edit?")
+	expectNone(t, "own details", body, `name="amount"`, "Only")
 	expectNone(t, "notice", b.open(fmt.Sprintf("%s/groups/2/balance?done=paid&id=%d", s.url, paid)), `class="toast"`)
 }
 

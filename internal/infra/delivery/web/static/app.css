@@ -288,7 +288,7 @@ small:not(.gain, .owe, .income) { color: var(--muted); }
 .months { display: flex; flex-direction: column; gap: 16px; }
 .month { border-radius: 24px; background: var(--surface); }
 .month-head { position: sticky; z-index: 5; top: var(--bar); background: var(--bg); }
-.month-head > div { padding: 14px 20px; border-bottom: 1px solid var(--rule); border-radius: 24px 24px 0 0; background: var(--surface); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.month-head > div { padding: 14px 20px; border-bottom: 1px solid var(--rule); border-radius: 24px 24px 0 0; background: var(--form); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
 .month-head h2 { font-size: 17px; font-weight: 400; }
 .month-head span { color: var(--muted); }
 .month-head strong { color: var(--text); font-weight: 400; }
